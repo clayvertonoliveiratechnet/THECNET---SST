@@ -92,7 +92,7 @@ function documentsOverview(){
 }
 function home(){let checks=count("inspecoes"),good=data.inspecoes.filter(x=>x.status==="Conforme").length,pending=data.acoes.filter(x=>x.status!=="Concluída").length;return intro("Visão geral","Acompanhamento dos registros, indicadores e pendências de SST.",button("Exportar dados","download","export-all")+renderImportHubButton(role)+button("Novo registro","plus","new-incidentes","btn-primary"))+banner()+'<div class="kpi-grid">'+kpi("Colaboradores",count("colaboradores"),"users","blue","Equipe cadastrada")+kpi("Ocorrências",count("incidentes"),"alert-triangle","red","Registros de incidentes")+kpi("Inspeções conformes",checks?Math.round(100*good/checks)+"%":"—","shield-check","green",good+" de "+checks+" inspeções")+kpi("Ações pendentes",pending,"clock","orange","Precisam de atenção")+'</div><div class="dashboard-grid">'+charts()+donut()+'</div><div class="dashboard-bottom">'+feed()+tasks()+'</div>'+documentsOverview()+renderAccidentIndicators(libraryEvidencias())+renderPgrDashboard(libraryProgramas())+renderBodyMap(data.incidentes);}
 function cell(key,value){if(["cargaHoraria","participantesCertificados","hhtTreinamento"].includes(key))return value==null||value===""?"—":escape(new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(Number(value)));if(key==="partesCorpo")return regionsOf({partesCorpo:value}).map(x=>BODY_AREAS.find(a=>a[0]===x)?.[1]||x).join(", ")||"—";return ["status","gravidade","prioridade"].includes(key)?pill(value):["data","validade","prazo"].includes(key)?date(value):escape(value||"—");}
-function rows(section){let a=sorted(data[section]);if(search){let q=search.toLowerCase();a=a.filter(r=>Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)));}if(statusFilter)a=a.filter(r=>r.status===statusFilter);return a.map(r=>'<tr>'+display[section].map(k=>'<td>'+(k==="titulo"?'<strong>'+cell(k,r[k])+'</strong>':cell(k,k==="hhtTreinamento"?trainingHours(r):r[k]))+'</td>').join("")+'<td><div class="table-row-actions">'+(section==="incidentes"?'<button type="button" title="Visualizar incidente" aria-label="Visualizar incidente" data-action="view-incident" data-id="'+escape(r.id)+'">'+ico("eye")+'</button>':"")+(canWrite()?'<button type="button" title="Editar" data-action="edit" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("edit")+'</button><button type="button" title="Excluir" data-action="delete" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("trash")+'</button>':section==="incidentes"?"":"Somente leitura")+'</div></td></tr>').join("");}
+function rows(section){let a=sorted(data[section]);if(search){let q=search.toLowerCase();a=a.filter(r=>Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)));}if(statusFilter)a=a.filter(r=>r.status===statusFilter);return a.map(r=>'<tr>'+display[section].map(k=>'<td>'+(k==="titulo"?'<strong>'+cell(k,r[k])+'</strong>':cell(k,k==="hhtTreinamento"?trainingHours(r):r[k]))+'</td>').join("")+'<td><div class="table-row-actions">'+(["incidentes","treinamentos"].includes(section)?'<button type="button" title="'+(section==="incidentes"?"Visualizar incidente":"Visualizar treinamento")+'" aria-label="'+(section==="incidentes"?"Visualizar incidente":"Visualizar treinamento")+'" data-action="'+(section==="incidentes"?"view-incident":"view-training")+'" data-id="'+escape(r.id)+'">'+ico("eye")+'</button>':"")+(canWrite()?'<button type="button" title="Editar" data-action="edit" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("edit")+'</button><button type="button" title="Excluir" data-action="delete" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("trash")+'</button>':["incidentes","treinamentos"].includes(section)?"":"Somente leitura")+'</div></td></tr>').join("");}
 function listing(section){let states=[...new Set(data[section].map(r=>r.status).filter(Boolean))];return intro(names[section],descriptions[section],button("Exportar CSV","download","export-"+section)+renderModuleImporterButton(section,role)+(section==="incidentes"?renderSpreadsheetButton(role)+renderAccidentImportButton(role):"")+(canWrite()?button("Novo registro","plus","new-"+section,"btn-primary"):""))+banner()+(section==="treinamentos"?renderTrainingHours(data.treinamentos):"")+'<article class="card table-card"><div class="table-toolbar"><div><h2>Registros cadastrados</h2><p class="subtitle">'+count(section)+' registro(s) no total</p></div><div class="table-actions"><label class="search-box">'+ico("search")+'<input id="table-search" autocomplete="off" placeholder="Buscar registros..." value="'+escape(search)+'"></label><select class="filter-select" id="table-filter"><option value="">Todos os status</option>'+states.map(s=>'<option value="'+escape(s)+'" '+(s===statusFilter?"selected":"")+'>'+escape(s)+'</option>').join("")+'</select></div></div><div class="table-scroll"><table class="data-table"><thead><tr>'+display[section].map(k=>'<th>'+escape(specs[section].find(s=>s[0]===k)?.[1]||(k==="partesCorpo"?"Regiões atingidas":k==="hhtTreinamento"?"HHT":k))+'</th>').join("")+'<th>Ações</th></tr></thead><tbody id="table-body">'+rows(section)+'</tbody></table></div><div class="empty-state" id="empty-filter" '+(rows(section)?"hidden":"")+'>'+ico("search")+'<strong>Nenhum resultado</strong><p>Altere os filtros ou crie um registro.</p></div></article>';}
 function reports(){return intro("Relatórios","Exporte os dados para auditorias e acompanhamento gerencial.",button("Exportar tudo","download","export-all","btn-primary")+renderImportHubButton(role))+banner()+'<div class="report-callout">'+ico("shield-check")+'<span>Verifique os dados e documentos originais antes de usá-los como evidência normativa.</span></div><div class="report-grid">'+keys.map(k=>'<article class="card report-box"><span class="kpi-icon ic-blue">'+ico("file-text")+'</span><h3>'+escape(names[k])+'</h3><p>'+escape(descriptions[k])+'</p><p class="report-total"><strong>'+count(k)+'</strong> registros cadastrados</p>'+button("Baixar CSV","download","export-"+k)+'</article>').join("")+'</div>';}
 
@@ -171,6 +171,37 @@ function openIncidentDetails(id){
   else value=escape(raw===true?"Sim":raw===false?"Não":raw);
   return '<div class="form-field incident-detail-field '+(wide?"wide":"")+'"><dt>'+escape(label)+'</dt><dd>'+value+'</dd></div>';
  };
+ $("#incident-detail-title").textContent="Detalhes do incidente";
+ $("#incident-detail-fields").innerHTML=fields.map(renderField).join("");
+ $("#incident-detail-dialog").showModal();
+}
+
+function openTrainingDetails(id){
+ if(mode!=="cloud"||!user||auth.currentUser?.uid!==user.uid)return;
+ const item=data.treinamentos.find(r=>r.id===id);
+ if(!item)return toast("Registro não encontrado.",true);
+ const fields=[
+  ["titulo","Treinamento",true],["tipo","Norma / tema"],["status","Situação"],
+  ["empresa","Empresa"],["unidade","Unidade"],["data","Data do certificado"],["validade","Reciclagem"],
+  ["responsavel","Instrutor / responsável"],["modalidade","Modalidade"],
+  ["cargaHoraria","Carga horária (h)"],["participantesCertificados","Participantes certificados"],
+  ["hhtTreinamento","Horas-homem treinadas (HHT)"],["turmaCertificado","Nº certificado / turma"],
+  ["descricao","Observações / referência da evidência",true]
+ ];
+ const nf=new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2});
+ const renderField=([key,label,wide])=>{
+  const raw=key==="hhtTreinamento"?trainingHours(item):item[key];
+  let value;
+  if(raw===null||raw===undefined||String(raw).trim()==="")value=key==="hhtTreinamento"?"Não contabilizado":"Não informado";
+  else if(key==="status")value=pill(raw);
+  else if(["data","validade"].includes(key))value=date(raw);
+  else if(["cargaHoraria","participantesCertificados","hhtTreinamento"].includes(key)){
+   const n=Number(String(raw).replace(",","."));
+   value=Number.isFinite(n)?escape(nf.format(n)+(key==="participantesCertificados"?"":" h")):"Não informado";
+  }else value=escape(raw);
+  return '<div class="form-field incident-detail-field '+(wide?"wide":"")+'"><dt>'+escape(label)+'</dt><dd>'+value+'</dd></div>';
+ };
+ $("#incident-detail-title").textContent="Detalhes do treinamento";
  $("#incident-detail-fields").innerHTML=fields.map(renderField).join("");
  $("#incident-detail-dialog").showModal();
 }
@@ -333,7 +364,7 @@ onAuthStateChanged(auth,bootstrap,err=>{
  render();
 });
 
-document.addEventListener("click",ev=>{let el=ev.target.closest("[data-action]");if(!el)return;let act=el.dataset.action;if(act==="login")$("#auth-dialog").showModal();else if(act.startsWith("new-"))openForm(act.slice(4));else if(act==="view-incident")openIncidentDetails(el.dataset.id);else if(act==="edit")openForm(el.dataset.section,el.dataset.id);else if(act==="delete")remove(el.dataset.section,el.dataset.id);else if(act.startsWith("export-"))act==="export-all"?exportAll():exportCsv(act.slice(7));});
+document.addEventListener("click",ev=>{let el=ev.target.closest("[data-action]");if(!el)return;let act=el.dataset.action;if(act==="login")$("#auth-dialog").showModal();else if(act.startsWith("new-"))openForm(act.slice(4));else if(act==="view-incident")openIncidentDetails(el.dataset.id);else if(act==="view-training")openTrainingDetails(el.dataset.id);else if(act==="edit")openForm(el.dataset.section,el.dataset.id);else if(act==="delete")remove(el.dataset.section,el.dataset.id);else if(act.startsWith("export-"))act==="export-all"?exportAll():exportCsv(act.slice(7));});
 function filterRows(){if(!keys.includes(current))return;let contents=rows(current);$("#table-body").innerHTML=contents;$("#empty-filter").hidden=!!contents;}
 document.addEventListener("input",ev=>{if(ev.target.id==="table-search"){search=ev.target.value;filterRows();}});
 document.addEventListener("change",ev=>{if(ev.target.id==="table-filter"){statusFilter=ev.target.value;filterRows();}});
