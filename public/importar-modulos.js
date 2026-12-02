@@ -1,3 +1,4 @@
+import {trainingHours} from "./treinamentos-hht.js?v=20261202-hht";
 import {withPgrGhe} from "./pgr-ghe.js?v=20261202-pgr";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
@@ -11,7 +12,7 @@ const MAIN={
  incidentes:{nome:"Ocorrências",colecao:"incidentes",requer:["titulo","data","responsavel"],campos:[["titulo","Ocorrência"],["tipo","Tipo"],["data","Data"],["setor","Setor"],["responsavel","Responsável"],["gravidade","Gravidade"],["status","Status"],["descricao","Descrição"],["unidade","Unidade"]]},
  inspecoes:{nome:"Inspeções",colecao:"inspecoes",requer:["titulo","data","responsavel"],campos:[["titulo","Inspeção"],["tipo","Tipo"],["data","Data"],["setor","Setor"],["responsavel","Inspetor"],["status","Resultado"],["descricao","Observações"],["unidade","Unidade"]]},
  epis:{nome:"Controle de EPIs",colecao:"epis",requer:["titulo","responsavel","data"],campos:[["titulo","Equipamento"],["tipo","Categoria"],["responsavel","Colaborador"],["data","Data de entrega"],["validade","Validade ou revisão"],["status","Situação"],["descricao","CA / série / observações"],["unidade","Unidade"]]},
- treinamentos:{nome:"Treinamentos",colecao:"treinamentos",requer:["titulo","responsavel","data"],campos:[["titulo","Treinamento"],["tipo","Norma"],["responsavel","Turma / colaborador"],["data","Realização"],["validade","Reciclagem"],["status","Situação"],["descricao","Observações"],["unidade","Unidade"]]},
+ treinamentos:{nome:"Treinamentos",colecao:"treinamentos",requer:["titulo","responsavel","data"],campos:[["titulo","Treinamento"],["tipo","NR / Tema"],["responsavel","Instrutor"],["data","Data do certificado"],["validade","Reciclagem"],["status","Situação"],["descricao","Observações / Evidência"],["unidade","Unidade"],["empresa","Empresa"],["cargaHoraria","Carga horária (h)"],["participantesCertificados","Participantes certificados"],["modalidade","Modalidade"],["turmaCertificado","Nº certificado / Turma"]]},
  acoes:{nome:"Ações corretivas",colecao:"acoes",requer:["titulo","responsavel","data","prazo"],campos:[["titulo","Ação corretiva"],["tipo","Origem"],["responsavel","Responsável"],["data","Abertura"],["prazo","Prazo"],["prioridade","Prioridade"],["status","Status"],["descricao","Plano de ação"],["unidade","Unidade"]]},
  colaboradores:{nome:"Colaboradores",colecao:"colaboradores",requer:["titulo"],campos:[["titulo","Nome completo"],["tipo","Função"],["setor","Setor"],["responsavel","Matrícula"],["data","Admissão"],["status","Situação"],["descricao","Observações"],["unidade","Unidade"]]},
  evidencias:{nome:"Evidências documentais",colecao:"evidencias",requer:["titulo","categoria","data","link"],campos:[["titulo","Nome da evidência"],["categoria","Tipo de evidência"],["data","Data da evidência"],["setor","Setor / equipe"],["responsavel","Responsável"],["referencia","Matrícula, placa, OS ou ID da inspeção"],["vinculo","Vinculado ao módulo"],["registroId","ID do registro vinculado"],["link","Link HTTPS do comprovante"],["observacoes","Observações"],["modalidade","Modalidade"],["tema","Tema"]]},
@@ -98,6 +99,8 @@ function parseRows(sheet,X,profile,sourceName){
     val=dt;
    }
    if(val.length>1200){errors.push("Linha "+(i+1)+": "+key+" excede 1.200 caracteres.");continue;}
+   if(profile===MAIN.treinamentos&&["cargaHoraria","participantesCertificados"].includes(key)){const n=Number(val.replace(",","."));if(!Number.isFinite(n)||n<0||(key==="participantesCertificados"&&!Number.isInteger(n))){errors.push("Linha "+(i+1)+": valor inválido em "+key);continue;}val=n;}
+   if(profile===MAIN.treinamentos&&key==="tipo")val=String(val).replace(/^NR\s*[- ]?\s*(\d+)$/i,"NR-$1");
    item[key]=profile===MAIN.incidentes&&key==="status"?normalizeIncidentStatus(val):val;present.push(key);
   }
   if(profile===MAIN.incidentes&&item.ghe){item.setor=item.ghe;if(!present.includes("setor"))present.push("setor");}
@@ -229,7 +232,7 @@ async function readFile(file){
   }
   const names=pendingWorkbook.SheetNames.filter(n=>!["Orientações","Instruções","Notas","Listas"].includes(n));
   if(!names.length)throw Error("Nenhuma aba de dados encontrada.");
-  const key=names.find(n=>norm(n)===norm(activeModule)||norm(n)==="dados")||names[0];
+  const key=(activeModule==="treinamentos"?names.find(n=>norm(n)==="registros"):null)||names.find(n=>norm(n)===norm(activeModule)||norm(n)==="dados")||names[0];
   selectedSheet=key;
   const select=$("#mod-import-sheet");
   select.innerHTML=names.map(n=>'<option '+(n===key?"selected":"")+' value="'+esc(n)+'">'+esc(n)+'</option>').join("");
@@ -262,6 +265,7 @@ async function inspect(sheetName){
    const identity=found?.id||(x.item.idPlanilhaSst||fingerprint(profile,x.item));
    if(used.has(identity)){errors.push("Linha "+x.row+": identificador repetido dentro da planilha.");continue;}
    used.add(identity);
+   if(profile===MAIN.treinamentos){merged.hhtTreinamento=trainingHours(merged);x.item.hhtTreinamento=merged.hhtTreinamento;}
    const present=[...Object.keys(x.item)];
    const changes=found?diff(found,merged,present):{};
    operations.push({row:x.row,action:!found?"create":Object.keys(changes).length?"update":"same",before:found,fields:merged,delta:changes,documentId:found?.id||null});
