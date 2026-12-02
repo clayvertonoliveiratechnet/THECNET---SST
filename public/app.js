@@ -115,8 +115,6 @@ function updateGate(){
  $("#gate-switch").hidden=!user||!(mode==="denied"||mode==="error");
 }
 function header(){
- $("#environment-pill").className="environment-pill online";
- $("#environment-pill").innerHTML='<span class="pulse-dot"></span> Sessão ativa';
  $("#footer-state").textContent="Registros disponíveis";
  $("#user-label").textContent=user?.displayName||user?.email||"Usuário";
  $("#user-description").textContent="Perfil: "+role;

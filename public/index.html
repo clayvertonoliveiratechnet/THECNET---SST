@@ -35,7 +35,6 @@
       <a class="brand" href="#" data-route="dashboard" aria-label="TECHNET SST — início">
         <img class="brand-logo-horizontal logo-theme-dark" src="brand/logo-ui-dark.svg" alt="technet"/><img class="brand-logo-horizontal logo-theme-light" src="brand/logo-horizontal.svg" alt="technet"/><span class="brand-subtitle">GESTÃO DE SAÚDE E SEGURANÇA DO TRABALHO</span>
       </a>
-      <div class="sidebar-context"><span class="sidebar-context-label">AMBIENTE OPERACIONAL</span><strong>Gestão de SST</strong></div>
       <div class="nav-caption">OPERAÇÕES</div>
       <nav id="nav">
         <a class="nav-link active" data-route="dashboard" href="#dashboard"><span data-icon="layout-dashboard"></span>Visão geral</a>
@@ -62,7 +61,7 @@
     <div class="main-column">
       <header class="topbar">
         <div class="topbar-left"><button class="icon-button mobile-menu" id="menu-toggle" aria-label="Abrir menu"><span data-icon="menu"></span></button><span class="breadcrumb"><span class="breadcrumb-mark"></span> TECHNET · SST</span><span class="breadcrumb-divider">/</span><span id="breadcrumb-current">Visão geral</span></div>
-        <div class="topbar-right"><span class="environment-pill" id="environment-pill"><span class="pulse-dot"></span> Verificando acesso</span><button class="icon-button" title="Ativar tema escuro" aria-label="Ativar tema escuro" aria-pressed="false" id="theme-toggle"><span data-icon="moon"></span></button><button class="icon-button" title="Configurações de acesso" id="login-button"><span data-icon="user-round"></span></button></div>
+        <div class="topbar-right"><button class="icon-button" title="Ativar tema escuro" aria-label="Ativar tema escuro" aria-pressed="false" id="theme-toggle"><span data-icon="moon"></span></button><button class="icon-button" title="Configurações de acesso" id="login-button"><span data-icon="user-round"></span></button></div>
       </header>
       <main class="content" id="content"><div class="loading-panel">Carregando TECHNET SST…</div></main>
       <footer class="footer"><span>TECHNET · Gestão de SST</span><span id="footer-state">Ambiente seguro</span></footer>
@@ -73,6 +72,6 @@
   <dialog id="incident-detail-dialog" class="dialog" aria-labelledby="incident-detail-title"><div class="dialog-head"><div><span class="eyebrow">TECHNET SST · SOMENTE LEITURA</span><h2 id="incident-detail-title">Detalhes do incidente</h2></div><button type="button" class="icon-button" id="incident-detail-close" aria-label="Fechar" title="Fechar"><span data-icon="x"></span></button></div><dl id="incident-detail-fields" class="form-fields"></dl><div class="dialog-footer"><button type="button" class="btn btn-muted" id="incident-detail-done">Fechar</button></div></dialog>
   <dialog id="auth-dialog" class="dialog auth-dialog"><div class="dialog-head"><div><span class="eyebrow">CONTROLE DE ACESSO</span><h2>Acesso à TECHNET SST</h2></div><button type="button" class="icon-button" id="auth-close"><span data-icon="x"></span></button></div><p class="muted">Entre com uma conta autorizada para consultar e atualizar os registros do sistema.</p><button type="button" class="btn btn-google full" id="google-login"><span data-icon="log-in"></span>Entrar com Google</button><p class="auth-note" id="auth-message">A disponibilidade dos módulos depende do seu perfil de acesso.</p><button type="button" class="btn btn-muted full" id="signout" hidden>Sair da conta</button></dialog>
   <div class="toast-region" id="toast-region" role="status" aria-live="polite"></div>
-  <script type="module" src="app.js?v=20261202-overview"></script>
+  <script type="module" src="app.js?v=20261202-header-clean"></script>
 </body>
 </html>
