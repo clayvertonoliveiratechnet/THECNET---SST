@@ -1,6 +1,7 @@
 
 import {collection,doc,getDocs,setDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
-import {getStorage,ref as sref,uploadBytes,deleteObject,getBlob} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+import {getStorage,ref as sref,deleteObject,getBlob} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
+import {isSupabasePath,privateFileRequest} from "./sst-storage.js?v=20261202-supabase";
 import {renderModuleImporterButton} from "./importar-modulos.js";
 import {COLLECTIVE_CATEGORIES,renderCollectiveFields,readCollectiveForm,updateCollectiveMode,setupCollectiveEvidence,resetCollectiveBuffer} from "./evidencias-coletivas.js";
 
@@ -87,15 +88,17 @@ if(section==="evidencias"){
  select("Estado do documento","status",["Vigente","Em revisão","Substituído","Arquivado"],v.status||"Vigente");
 }
 html+=field("Link HTTPS da lista / documento (Drive, Forms ou repositório oficial)","link","url",v.link||"", 'placeholder="https://..." maxlength="1200"')+
- '<div class="form-field wide"><label>Arquivo do computador (opcional, máximo 20 MB)</label><input type="file" name="arquivo" accept="'+ACCEPT+'"><small>Aceitos PDF, imagens, Word, Excel, CSV e OpenDocument. O envio de arquivo depende da disponibilidade do recurso; links HTTPS podem ser utilizados.</small>'+(v.arquivoNome?'<small>Atual: '+esc(v.arquivoNome)+'</small>':"")+'</div>'+
+ '<div class="form-field wide"><label>Arquivo do computador (opcional, máximo 20 MB)</label><input type="file" name="arquivo" accept="'+ACCEPT+'"><small>Aceitos PDF, imagens, Word, Excel, CSV e OpenDocument. Arquivos enviados são armazenados de forma privada. Links HTTPS continuam disponíveis.</small>'+(v.arquivoNome?'<small>Atual: '+esc(v.arquivoNome)+'</small>':"")+'</div>'+
  wideText("Observações","observacoes",v.observacoes)+
  '<div class="lib-form-tip">'+icon("shield")+'<span>Acesso somente por usuários autorizados. Não envie ASOs ou dados médicos individuais nesta biblioteca.</span></div>';
 $("#lib-fields").innerHTML=html;if(section==="evidencias")updateCollectiveMode();$("#lib-form").dataset.kind=section;$("#lib-progress").hidden=true;$("#lib-submit").disabled=false;$("#lib-dialog").showModal();
 }
 function byId(section,id){return state[section].find(x=>x.id===id);}
+async function downloadPrivate(path){return isSupabasePath(path)?privateFileRequest(services.auth,"GET",path):getBlob(sref(services.storage,path));}
+async function deletePrivate(path){return isSupabasePath(path)?privateFileRequest(services.auth,"DELETE",path):deleteObject(sref(services.storage,path));}
 async function onClick(ev){const el=ev.target.closest("[data-lib-action]");if(!el)return;const a=el.dataset.libAction;if(a==="add-evidencia")return openDialog("evidencias");if(a==="add-ivm")return openDialog("evidencias",null,{categoria:"IVM / Inspeção veicular",titulo:"Checklist IVM"});if(a==="add-programa")return openDialog("programas");if(a==="add-version")return openDialog("programas",null,{tipo:el.dataset.type});if(a==="edit")return openDialog(el.dataset.kind,el.dataset.id);if(a==="remove")return remove(el.dataset.kind,el.dataset.id);if(a==="open")return open(el.dataset.kind,el.dataset.id);if(a==="open-word"){const docItem=byId(el.dataset.kind,el.dataset.id);const wordUrl=safeLink(docItem?.linkWord);if(wordUrl)window.open(wordUrl,"_blank","noopener,noreferrer");else notify("Arquivo Word não localizado.",true);}}
-async function open(section,id){const item=byId(section,id);if(!item)return;try{if(item.arquivoPath){if(getContext().mode!=="cloud")throw Error("Entre para abrir este arquivo.");notify("Preparando arquivo protegido...");const blob=await getBlob(sref(services.storage,item.arquivoPath));const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=item.arquivoNome||"documento";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}else{const url=safeLink(item.link);if(!url)throw Error("Nenhum link válido cadastrado.");window.open(url,"_blank","noopener,noreferrer");}}catch(err){console.error(err);notify("Não foi possível abrir: "+err.message,true);}}
-async function remove(section,id){if(!canEdit())return;let item=byId(section,id);if(!item||!confirm('Excluir "'+item.titulo+'"?'))return;try{const key=section==="programas"?"programasSst":section;await deleteDoc(doc(services.db,key,id));if(item.arquivoPath){try{await deleteObject(sref(services.storage,item.arquivoPath));}catch(e){console.warn("Arquivo não removido",e);notify("Registro excluído; confira a exclusão física do anexo no Storage.",true);}}await loadLibrary();refresh();notify("Documento excluído.");}catch(err){console.error(err);notify("Erro ao excluir evidência: "+err.message,true);}}
+async function open(section,id){const item=byId(section,id);if(!item)return;try{if(item.arquivoPath){if(getContext().mode!=="cloud")throw Error("Entre para abrir este arquivo.");notify("Preparando arquivo protegido...");const blob=await downloadPrivate(item.arquivoPath);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=item.arquivoNome||"documento";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}else{const url=safeLink(item.link);if(!url)throw Error("Nenhum link válido cadastrado.");window.open(url,"_blank","noopener,noreferrer");}}catch(err){console.error(err);notify("Não foi possível abrir: "+err.message,true);}}
+async function remove(section,id){if(!canEdit())return;let item=byId(section,id);if(!item||!confirm('Excluir "'+item.titulo+'"?'))return;try{const key=section==="programas"?"programasSst":section;await deleteDoc(doc(services.db,key,id));if(item.arquivoPath){try{await deletePrivate(item.arquivoPath);}catch(e){console.warn("Arquivo não removido",e);notify("Registro excluído; confira a exclusão física do anexo no Storage.",true);}}await loadLibrary();refresh();notify("Documento excluído.");}catch(err){console.error(err);notify("Erro ao excluir evidência: "+err.message,true);}}
 async function save(ev){ev.preventDefault();if(!canEdit()||state.busy)return;const section=ev.currentTarget.dataset.kind,form=ev.currentTarget,formData=new FormData(form);
 const file=form.querySelector('[name="arquivo"]').files[0],existing=editing?byId(section,editing):null;
 const obj={...(existing||{})};delete obj.id;for(const [k,v] of formData.entries())if(k!=="arquivo")obj[k]=typeof v==="string"?v.trim():v;
@@ -105,7 +108,7 @@ if(section==="evidencias"){
 }
 if(!obj.titulo)return notify("Preencha o título.",true);
 if(obj.link && !safeLink(obj.link))return notify("Use um link HTTPS válido.",true);
-if(file){const ext=file.name.split(".").pop().toLowerCase();if(!(ext in MIME))return notify("Tipo de arquivo não permitido.",true);if(file.size>MAX)return notify("Arquivo acima de 20 MB.",true);if(!file.size)return notify("Arquivo está vazio.",true);}
+if(file){const ext=file.name.split(".").pop().toLowerCase();if(!(ext in MIME))return notify("Tipo de arquivo não permitido.",true);if(file.size>MAX)return notify("Arquivo acima de 20 MB. Comprima o documento antes de enviar.",true);if(!file.size)return notify("Arquivo está vazio.",true);}
 if(!file&&!safeLink(obj.link)&&!existing?.arquivoPath)return notify("Adicione um arquivo ou link HTTPS.",true);
 if(!file&&existing?.arquivoPath && obj.link===existing.link){/* manter arquivo */ }
 const docCollection=section==="programas"?"programasSst":section;
@@ -114,14 +117,14 @@ obj.criadoEm=existing?.criadoEm||new Date().toISOString();obj.atualizadoEm=new D
 obj.criadoPor=existing?.criadoPor||services.auth.currentUser.uid;
 if(existing?.arquivoPath){obj.arquivoPath=existing.arquivoPath;obj.arquivoNome=existing.arquivoNome;obj.arquivoTamanho=existing.arquivoTamanho;}
 if(!file && !obj.arquivoPath && !safeLink(obj.link))return notify("Cadastre arquivo ou link.",true);
-state.busy=true;$("#lib-submit").disabled=true;$("#lib-progress").hidden=!file;let newPath=null;
+state.busy=true;$("#lib-submit").disabled=true;$("#lib-progress").hidden=!file;let newPath=null,recordSaved=false;
 try{
- if(file){const ext=file.name.split(".").pop().toLowerCase();const name=(file.name||"documento").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-85);newPath="sst/"+docCollection+"/"+docRef.id+"/"+Date.now()+"_"+name;
- await uploadBytes(sref(services.storage,newPath),file,{contentType:MIME[ext],customMetadata:{module:docCollection,createdBy:services.auth.currentUser.uid}});
+ if(file){const ext=file.name.split(".").pop().toLowerCase();const name=(file.name||"documento").replace(/[^a-zA-Z0-9._-]/g,"_").slice(-85);newPath="supabase:sst/"+docCollection+"/"+docRef.id+"/"+Date.now()+"_"+crypto.randomUUID()+"_"+name;
+ await privateFileRequest(services.auth,"POST",newPath,file,MIME[ext]);
  obj.arquivoPath=newPath;obj.arquivoNome=file.name.slice(0,200);obj.arquivoTamanho=file.size;
  }
- await setDoc(docRef,obj); 
- if(existing?.arquivoPath&&newPath&&existing.arquivoPath!==newPath){try{await deleteObject(sref(services.storage,existing.arquivoPath));}catch(e){console.warn("Old upload cleanup required",e);}}
+ await setDoc(docRef,obj);recordSaved=true; 
+ if(existing?.arquivoPath&&newPath&&existing.arquivoPath!==newPath){try{await deletePrivate(existing.arquivoPath);}catch(e){console.warn("Old upload cleanup required",e);}}
  await loadLibrary();$("#lib-dialog").close();refresh();notify("Documento salvo com segurança.");
-}catch(err){console.error(err);if(newPath){try{await deleteObject(sref(services.storage,newPath));}catch{}}const code=err.code||"";if(code.includes("storage")||String(err.message).toLowerCase().includes("bucket"))notify("Envio de arquivo indisponível neste ambiente. Utilize um link do Drive ou Forms, ou procure o suporte.",true);else notify("Falha ao salvar: "+err.message,true);}finally{state.busy=false;$("#lib-submit").disabled=false;$("#lib-progress").hidden=true;}
+}catch(err){console.error(err);if(newPath&&!recordSaved){try{await deletePrivate(newPath);}catch{}}const code=err.code||"";if(code.includes("storage")||String(err.message).toLowerCase().includes("bucket"))notify("Envio de arquivo indisponível neste ambiente. Utilize um link do Drive ou Forms, ou procure o suporte.",true);else notify(recordSaved?"Documento salvo, mas a lista não foi atualizada. Recarregue a página.":"Falha ao salvar: "+err.message,true);}finally{state.busy=false;$("#lib-submit").disabled=false;$("#lib-progress").hidden=true;}
 }
