@@ -1,3 +1,4 @@
+import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 // Importação orientada por módulo. Nenhum arquivo ou dado pessoal entra no bundle/ GitHub.
@@ -96,7 +97,7 @@ function parseRows(sheet,X,profile,sourceName){
     val=dt;
    }
    if(val.length>1200){errors.push("Linha "+(i+1)+": "+key+" excede 1.200 caracteres.");continue;}
-   item[key]=val;present.push(key);
+   item[key]=profile===MAIN.incidentes&&key==="status"?normalizeIncidentStatus(val):val;present.push(key);
   }
   if(!Object.keys(item).length)continue;
   const sourceId=idPosition>=0?String(line[idPosition]??"").trim():"";

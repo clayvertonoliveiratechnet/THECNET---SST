@@ -1,3 +1,4 @@
+import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDoc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
 // Importação local e autenticada: os dados pessoais nunca entram no código público.
@@ -80,7 +81,7 @@ async function commitImport(){
  try{
   const {raw,missing,existing}=selected, stamp=new Date().toISOString();
   const batch=writeBatch(services.db);
-  for(const r of missing)batch.set(doc(services.db,"incidentes",r.id),{...r,criadoEm:stamp,atualizadoEm:stamp});
+  for(const r of missing)batch.set(doc(services.db,"incidentes",r.id),{...r,...(r.status!==undefined?{status:normalizeIncidentStatus(r.status)}:{}),criadoEm:stamp,atualizadoEm:stamp});
   const evidenceRef=doc(services.db,"evidencias",ID_INDICADOR);
   const previous=await getDoc(evidenceRef);
   batch.set(evidenceRef,{

@@ -1,3 +1,4 @@
+import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 import {getFirestore,collection,getDocs,addDoc,updateDoc,deleteDoc,doc,getDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
@@ -5,9 +6,9 @@ import {setupLibrary,renderLibrary,loadLibrary,clearLibrary,libraryStats,library
 import {setupUserAdmin,renderUserAdmin,loadUserAdmin,resetUserAdmin} from "./usuarios-admin.js";
 import {renderBodyMap,setupBodyMap,bodyFields,BODY_AREAS,regionsOf} from "./mapa-corporal.js?v=20261029-anatomia-realista";
 import {renderPgrDashboard,loadPgrIndicators,clearPgrIndicators} from "./pgr-dashboard.js";
-import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js";
-import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js";
-import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js";
+import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js?v=20261202-status";
+import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-status";
+import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-status";
 import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,renderSignaturePage} from "./assinaturas.js";
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";
 
@@ -19,7 +20,7 @@ const $=s=>document.querySelector(s),keys=["incidentes","inspecoes","epis","trei
 const names={dashboard:"Visão geral",incidentes:"Incidentes",inspecoes:"Inspeções",epis:"Controle de EPIs",treinamentos:"Treinamentos",acoes:"Ações corretivas",colaboradores:"Colaboradores",relatorios:"Relatórios",evidencias:"Evidências",assinaturas:"Assinaturas eletrônicas",programas:"Programas e laudos",usuarios:"Gestão de usuários"};
 const descriptions={incidentes:"Registre acidentes, quase acidentes e condições inseguras.",inspecoes:"Acompanhe vistorias de campo e verificações de conformidade.",epis:"Controle entregas, substituições e validade dos EPIs.",treinamentos:"Gerencie capacitações e reciclagens NR.",acoes:"Gerencie responsáveis, prazos e ações preventivas.",colaboradores:"Organize a equipe técnica por função e setor."};
 const specs={
- incidentes:[["titulo","Ocorrência","text",true],["tipo","Tipo","select","Acidente|Quase acidente|Condição insegura|Incidente"],["data","Data","date",true],["setor","Setor","select","Campo|MDU|Construção|Técnico|Comercial|Administrativo"],["responsavel","Responsável","text",true],["gravidade","Gravidade","select","Baixa|Média|Alta|Crítica"],["status","Status","select","Aberto|Em análise|Resolvido"],["descricao","Descrição","textarea"]],
+ incidentes:[["titulo","Ocorrência","text",true],["tipo","Tipo","select","Acidente|Quase acidente|Condição insegura|Incidente"],["data","Data","date",true],["setor","Setor","select","Campo|MDU|Construção|Técnico|Comercial|Administrativo"],["responsavel","Responsável","text",true],["gravidade","Gravidade","select","Baixa|Média|Alta|Crítica"],["status","Status","select","Aberto|Em análise|Concluído"],["descricao","Descrição","textarea"]],
  inspecoes:[["titulo","Inspeção","text",true],["tipo","Tipo","select","Campo|Veículo|Ferramentas|EPI|Instalação|Altura"],["data","Data","date",true],["setor","Setor","select","Campo|MDU|Construção|Técnico|Comercial|Administrativo"],["responsavel","Inspetor","text",true],["status","Resultado","select","Conforme|Pendente|Não conforme"],["descricao","Observações","textarea"]],
  epis:[["titulo","Equipamento","text",true],["tipo","Categoria","select","Capacete|Óculos|Luvas|Cinturão|Botina|Protetor auricular|Outro"],["responsavel","Colaborador","text",true],["data","Data de entrega","date",true],["validade","Validade ou revisão","date"],["status","Situação","select","Entregue|Pendente|Vencido|Substituído"],["descricao","CA / série / observações","textarea"]],
  treinamentos:[["titulo","Treinamento","text",true],["tipo","Norma","select","NR-10|NR-35|NR-06|NR-01|Direção defensiva|Integração|Outros"],["responsavel","Turma / colaborador","text",true],["data","Realização","date",true],["validade","Reciclagem","date"],["status","Situação","select","Em dia|Pendente|Vencido"],["descricao","Observações","textarea"]],
@@ -74,7 +75,7 @@ try{localStorage.removeItem("technet-sst-demo-v2");}catch{}
 function canWrite(){return mode==="cloud"&&["admin","supervisor","sst"].includes(role);}
 function count(k){return data[k].length;}
 function toast(text,error=false){let el=document.createElement("div");el.className="toast"+(error?" error":"");el.textContent=text;$("#toast-region").append(el);setTimeout(()=>el.remove(),4600);}
-function pill(v){let color=["Conforme","Resolvido","Concluída","Em dia","Entregue","Ativo"].includes(v)?"green":["Vencido","Não conforme","Aberto","Aberta","Crítica","Inativo"].includes(v)?"red":["Pendente","Em análise","Em andamento","Alta","Média"].includes(v)?"yellow":"blue";return '<span class="status status-'+color+'">'+escape(v||"—")+'</span>';}
+function pill(v){let color=["Conforme","Resolvido","Concluído","Concluída","Em dia","Entregue","Ativo"].includes(v)?"green":["Vencido","Não conforme","Aberto","Aberta","Crítica","Inativo"].includes(v)?"red":["Pendente","Em análise","Em andamento","Alta","Média"].includes(v)?"yellow":"blue";return '<span class="status status-'+color+'">'+escape(v||"—")+'</span>';}
 function button(text,icon,action,style="btn-muted"){return '<button type="button" class="btn '+style+'" data-action="'+action+'">'+ico(icon)+escape(text)+'</button>';}
 function intro(title,description,buttons){return '<section class="page-intro"><div><span class="eyebrow">PAINEL DE CONTROLE · SST</span><h1>'+escape(title)+'</h1><p class="subtitle">'+escape(description)+'</p></div><div class="page-actions">'+(buttons||"")+'</div></section>';}
 function banner(){return "";}
@@ -180,7 +181,7 @@ async function refresh(version=sessionVersion){
  if(!expectedUid||auth.currentUser?.uid!==expectedUid||version!==sessionVersion)throw Error("Sessão expirada.");
  const entries=await Promise.all(keys.map(async k=>{
   const snap=await getDocs(collection(db,k));
-  return [k,snap.docs.map(record=>({...record.data(),id:record.id}))];
+  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"&&row.status!==undefined)row.status=normalizeIncidentStatus(row.status);return row;})];
  }));
  if(auth.currentUser?.uid!==expectedUid||version!==sessionVersion)return;
  await Promise.all([loadLibrary(),loadPgrIndicators(db),loadSignatureSessions()]);
@@ -197,6 +198,7 @@ async function save(event){
  const formData=new FormData(event.currentTarget);
  const values=Object.fromEntries(formData.entries());
  if(section==="incidentes"){
+  values.status=normalizeIncidentStatus(values.status);
   values.partesCorpo=formData.getAll("partesCorpo");
   const dp=values.diasPerdidos;
   values.diasPerdidos=dp===""?"":Math.max(0,Math.floor(Number(dp)||0));

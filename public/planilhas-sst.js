@@ -1,3 +1,4 @@
+import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDoc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 let env,preview=null,handle=null,linkedModified=0,watchTimer=null,committing=false;
 const $=s=>document.querySelector(s);
@@ -64,7 +65,7 @@ function parseAccidents(wb,X){
    parteCorpoOriginal:part,partesCorpo:parts,
    grupoCausa:plain(at(row,["grupo de causa"])),
    descricao:plain(at(row,["descricao resumida","descricao"])),
-   status:plain(at(row,["status"]))||"Em análise"
+   status:normalizeIncidentStatus(plain(at(row,["status"])))||"Em análise"
   };
   mapped.push(out);
  }
