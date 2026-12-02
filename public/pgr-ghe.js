@@ -267,4 +267,14 @@ export function withPgrGhe(r){
 }
 
 export function sectorLabel(value){return String(value??"").replace(/^\s*GHE\s*(?=\d)/i,"").trim();}
-export function sectorOptions(empresa,unidade){const codes=String(empresa??"").toUpperCase().match(/\b(DMV|RDT|VNA)\b/g)||[];const unit=key(unidade);const scopes=PGR_GHE_CATALOG.filter(p=>(!codes.length||codes.includes(p.empresa))&&(!unit||key(p.unidade)===unit));return [...new Set(scopes.flatMap(p=>p.groups.map(g=>g[0]+" - "+g[1])))].sort((a,b)=>a.localeCompare(b,"pt-BR"));}
+export function sectorChoices(empresa,unidade){
+ const codes=String(empresa??"").toUpperCase().match(/\b(DMV|RDT|VNA)\b/g)||[];
+ const unit=key(unidade);
+ const exact=PGR_GHE_CATALOG.filter(p=>codes.includes(p.empresa)&&unit&&key(p.unidade)===unit);
+ const company=PGR_GHE_CATALOG.filter(p=>codes.includes(p.empresa));
+ const scopes=exact.length?exact:company.length?company:PGR_GHE_CATALOG;
+ const reference=!exact.length;
+ const options=[...new Set(scopes.flatMap(p=>p.groups.map(g=>reference?g[1]:g[0]+" - "+g[1])))].sort((a,b)=>a.localeCompare(b,"pt-BR"));
+ return {options,reference};
+}
+export function sectorOptions(empresa,unidade){return sectorChoices(empresa,unidade).options;}
