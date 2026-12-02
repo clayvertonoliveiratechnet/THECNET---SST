@@ -1,4 +1,4 @@
-import {withPgrGhe} from "./pgr-ghe.js?v=20261202-pgr";
+import {withPgrGhe,sectorLabel} from "./pgr-ghe.js?v=20261202-setores";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDoc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 let env,preview=null,handle=null,linkedModified=0,watchTimer=null,committing=false;
@@ -70,7 +70,7 @@ function parseAccidents(wb,X){
    descricao:plain(at(row,["descricao resumida","descricao"])),
    status:normalizeIncidentStatus(plain(at(row,["status"])))||"Em análise"
   };
-  mapped.push(withPgrGhe(out));
+  const mappedRow=withPgrGhe(out);if(mappedRow.setor)mappedRow.setor=sectorLabel(mappedRow.setor);mapped.push(mappedRow);
  }
  if(!mapped.length)throw Error("Nenhum acidente válido encontrado na planilha.");
  if(mapped.length>100)throw Error("Importe até 100 acidentes por vez.");

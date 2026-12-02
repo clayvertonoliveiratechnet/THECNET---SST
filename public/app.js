@@ -1,4 +1,4 @@
-import {withPgrGhe} from "./pgr-ghe.js?v=20261202-pgr";
+import {withPgrGhe,sectorLabel,sectorOptions} from "./pgr-ghe.js?v=20261202-setores";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
@@ -8,7 +8,7 @@ import {setupUserAdmin,renderUserAdmin,loadUserAdmin,resetUserAdmin} from "./usu
 import {renderBodyMap,setupBodyMap,bodyFields,BODY_AREAS,regionsOf} from "./mapa-corporal.js?v=20261202-anatomia-unificada";
 import {renderPgrDashboard,loadPgrIndicators,clearPgrIndicators} from "./pgr-dashboard.js";
 import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js?v=20261202-ghe";
-import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-gravidade";
+import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-setores";
 import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-pgr";
 import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,renderSignaturePage} from "./assinaturas.js";
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";
@@ -21,7 +21,7 @@ const $=s=>document.querySelector(s),keys=["incidentes","inspecoes","epis","trei
 const names={dashboard:"Visão geral",incidentes:"Incidentes",inspecoes:"Inspeções",epis:"Controle de EPIs",treinamentos:"Treinamentos",acoes:"Ações corretivas",colaboradores:"Colaboradores",relatorios:"Relatórios",evidencias:"Evidências",assinaturas:"Assinaturas eletrônicas",programas:"Programas e laudos",usuarios:"Gestão de usuários"};
 const descriptions={incidentes:"Registre acidentes, quase acidentes e condições inseguras.",inspecoes:"Acompanhe vistorias de campo e verificações de conformidade.",epis:"Controle entregas, substituições e validade dos EPIs.",treinamentos:"Gerencie capacitações e reciclagens NR.",acoes:"Gerencie responsáveis, prazos e ações preventivas.",colaboradores:"Organize a equipe técnica por função e setor."};
 const specs={
- incidentes:[["titulo","Ocorrência","text",true],["tipo","Tipo","select","Acidente|Quase acidente|Condição insegura|Incidente"],["data","Data","date",true],["setor","Setor / GHE","text"],["responsavel","Responsável","text",true],["gravidade","Gravidade","select","Baixa|Média|Alta|Crítica"],["status","Status","select","Aberto|Em análise|Concluído"],["descricao","Descrição","textarea"]],
+ incidentes:[["titulo","Ocorrência","text",true],["tipo","Tipo","select","Acidente|Quase acidente|Condição insegura|Incidente"],["data","Data","date",true],["setor","Setor","ghe-list"],["responsavel","Responsável","text",true],["gravidade","Gravidade","select","Baixa|Média|Alta|Crítica"],["status","Status","select","Aberto|Em análise|Concluído"],["descricao","Descrição","textarea"]],
  inspecoes:[["titulo","Inspeção","text",true],["tipo","Tipo","select","Campo|Veículo|Ferramentas|EPI|Instalação|Altura"],["data","Data","date",true],["setor","Setor","select","Campo|MDU|Construção|Técnico|Comercial|Administrativo"],["responsavel","Inspetor","text",true],["status","Resultado","select","Conforme|Pendente|Não conforme"],["descricao","Observações","textarea"]],
  epis:[["titulo","Equipamento","text",true],["tipo","Categoria","select","Capacete|Óculos|Luvas|Cinturão|Botina|Protetor auricular|Outro"],["responsavel","Colaborador","text",true],["data","Data de entrega","date",true],["validade","Validade ou revisão","date"],["status","Situação","select","Entregue|Pendente|Vencido|Substituído"],["descricao","CA / série / observações","textarea"]],
  treinamentos:[["titulo","Treinamento","text",true],["tipo","Norma","select","NR-10|NR-35|NR-06|NR-01|Direção defensiva|Integração|Outros"],["responsavel","Turma / colaborador","text",true],["data","Realização","date",true],["validade","Reciclagem","date"],["status","Situação","select","Em dia|Pendente|Vencido"],["descricao","Observações","textarea"]],
@@ -150,7 +150,7 @@ function openIncidentDetails(id){
  if(!item)return toast("Registro não encontrado.",true);
  const fields=[
   ["titulo","Ocorrência",true],["tipo","Tipo"],["data","Data"],["status","Status"],["gravidade","Gravidade"],
-  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor / GHE"],["ghe","GHE de origem"],["ghePgrFonte","PGR de referência"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
+  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor"],["ghe","GHE de origem"],["ghePgrFonte","PGR de referência"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
   ["classificacaoOriginal","Classificação original"],["naturezaLesao","Natureza da lesão"],["partesCorpo","Regiões corporais atingidas",true],
   ["parteCorpoOriginal","Região corporal informada na origem",true],["houveAfastamento","Houve afastamento?"],["diasPerdidos","Dias perdidos"],["diasDebitados","Dias debitados"],
   ["catEmitida","CAT emitida?"],["catOriginal","CAT informada na origem"],["grupoCausa","Grupo de causa",true],["descricao","Descrição",true]
@@ -174,7 +174,9 @@ function openIncidentDetails(id){
  $("#incident-detail-dialog").showModal();
 }
 
-function formFields(section,old){return specs[section].map(([key,label,type,opts])=>{let v=old?.[key]??(key==="data"?today():""),required=opts===true?"required":"";let control=type==="select"?'<select name="'+key+'"><option value="">Selecione...</option>'+String(opts).split("|").map(c=>'<option value="'+escape(c)+'" '+(v===c?"selected":"")+'>'+escape(c)+'</option>').join("")+'</select>':type==="textarea"?'<textarea name="'+key+'">'+escape(v)+'</textarea>':'<input type="'+type+'" name="'+key+'" value="'+escape(v)+'" '+required+' maxlength="180">';return '<div class="form-field '+(key==="titulo"||type==="textarea"?"wide":"")+'"><label>'+escape(label)+(required?" *":"")+'</label>'+control+'</div>';}).join("")+(section==="incidentes"?bodyFields(old):"");}
+function sectorSelect(value,empresa,unidade){const v=sectorLabel(value),items=sectorOptions(empresa,unidade);if(v&&!items.includes(v))items.unshift(v);return '<select name="setor" id="incident-sector"><option value="">Selecione o setor...</option>'+items.map(c=>'<option value="'+escape(c)+'" '+(v===c?"selected":"")+'>'+escape(c)+'</option>').join("")+'</select>';}
+function syncSectorOptions(){const form=$("#record-form");if(form.dataset.section!=="incidentes")return;const el=$("#incident-sector");if(!el)return;const empresa=form.elements.empresa?.value,unidade=form.elements.unidade?.value;const v=el.value;const wrap=document.createElement("div");wrap.innerHTML=sectorSelect(v,empresa,unidade);el.replaceWith(wrap.firstElementChild);}
+function formFields(section,old){return specs[section].map(([key,label,type,opts])=>{let v=old?.[key]??(key==="data"?today():""),required=opts===true?"required":"";let control=type==="ghe-list"?sectorSelect(v,old?.empresa,old?.unidade):type==="select"?'<select name="'+key+'"><option value="">Selecione...</option>'+String(opts).split("|").map(c=>'<option value="'+escape(c)+'" '+(v===c?"selected":"")+'>'+escape(c)+'</option>').join("")+'</select>':type==="textarea"?'<textarea name="'+key+'">'+escape(v)+'</textarea>':'<input type="'+type+'" name="'+key+'" value="'+escape(v)+'" '+required+' maxlength="180">';return '<div class="form-field '+(key==="titulo"||type==="textarea"?"wide":"")+'"><label>'+escape(label)+(required?" *":"")+'</label>'+control+'</div>';}).join("")+(section==="incidentes"?bodyFields(old):"");}
 function openForm(section,id){if(!canWrite()){toast("Você não tem permissão para alterar registros.",true);return;}editing=id||null;$("#record-form").dataset.section=section;$("#dialog-title").textContent=(id?"Editar ":"Novo registro · ")+names[section];$("#form-fields").innerHTML=formFields(section,id?data[section].find(r=>r.id===id):null);$("#record-dialog").showModal();}
 
 async function refresh(version=sessionVersion){
@@ -182,7 +184,7 @@ async function refresh(version=sessionVersion){
  if(!expectedUid||auth.currentUser?.uid!==expectedUid||version!==sessionVersion)throw Error("Sessão expirada.");
  const entries=await Promise.all(keys.map(async k=>{
   const snap=await getDocs(collection(db,k));
-  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"){if(row.status!==undefined)row.status=normalizeIncidentStatus(row.status);if(!row.setor&&row.ghe)row.setor=row.ghe;return withPgrGhe(row);}return row;})];
+  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"){if(row.status!==undefined)row.status=normalizeIncidentStatus(row.status);if(!row.setor&&row.ghe)row.setor=row.ghe;const result=withPgrGhe(row);if(result.setor)result.setor=sectorLabel(result.setor);return result;}return row;})];
  }));
  if(auth.currentUser?.uid!==expectedUid||version!==sessionVersion)return;
  await Promise.all([loadLibrary(),loadPgrIndicators(db),loadSignatureSessions()]);
@@ -200,6 +202,7 @@ async function save(event){
  const values=Object.fromEntries(formData.entries());
  if(section==="incidentes"){
   values.status=normalizeIncidentStatus(values.status);
+  values.setor=sectorLabel(values.setor);
   values.partesCorpo=formData.getAll("partesCorpo");
   const dp=values.diasPerdidos;
   values.diasPerdidos=dp===""?"":Math.max(0,Math.floor(Number(dp)||0));
@@ -334,6 +337,7 @@ window.addEventListener("hashchange",()=>{search="";statusFilter="";render();$("
 $("#incident-detail-close").addEventListener("click",closeIncidentDetails);
 $("#incident-detail-done").addEventListener("click",closeIncidentDetails);
 $("#incident-detail-dialog").addEventListener("close",()=>$("#incident-detail-fields").replaceChildren());
+$("#record-form").addEventListener("change",e=>{if(["empresa","unidade"].includes(e.target.name))syncSectorOptions();});
 $("#record-form").addEventListener("submit",save);
 $("#dialog-close").addEventListener("click",()=>$("#record-dialog").close());
 $("#dialog-cancel").addEventListener("click",()=>$("#record-dialog").close());

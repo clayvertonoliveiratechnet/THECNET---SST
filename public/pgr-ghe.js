@@ -265,3 +265,6 @@ export function withPgrGhe(r){
  const match=resolvePgrGhe(r);
  return match?{...r,...match}:r;
 }
+
+export function sectorLabel(value){return String(value??"").replace(/^\s*GHE\s*(?=\d)/i,"").trim();}
+export function sectorOptions(empresa,unidade){const codes=String(empresa??"").toUpperCase().match(/\b(DMV|RDT|VNA)\b/g)||[];const unit=key(unidade);const scopes=PGR_GHE_CATALOG.filter(p=>(!codes.length||codes.includes(p.empresa))&&(!unit||key(p.unidade)===unit));return [...new Set(scopes.flatMap(p=>p.groups.map(g=>g[0]+" - "+g[1])))].sort((a,b)=>a.localeCompare(b,"pt-BR"));}
