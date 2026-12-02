@@ -81,7 +81,7 @@ async function commitImport(){
  try{
   const {raw,missing,existing}=selected, stamp=new Date().toISOString();
   const batch=writeBatch(services.db);
-  for(const r of missing)batch.set(doc(services.db,"incidentes",r.id),{...r,...(r.status!==undefined?{status:normalizeIncidentStatus(r.status)}:{}),criadoEm:stamp,atualizadoEm:stamp});
+  for(const r of missing)batch.set(doc(services.db,"incidentes",r.id),{...r,...(r.ghe?{setor:r.ghe}:{}),...(r.status!==undefined?{status:normalizeIncidentStatus(r.status)}:{}),criadoEm:stamp,atualizadoEm:stamp});
   const evidenceRef=doc(services.db,"evidencias",ID_INDICADOR);
   const previous=await getDoc(evidenceRef);
   batch.set(evidenceRef,{

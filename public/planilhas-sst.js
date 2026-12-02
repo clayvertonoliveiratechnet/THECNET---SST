@@ -59,7 +59,8 @@ function parseAccidents(wb,X){
    titulo:"Acidente "+idNo+" - "+person, tipo:"Acidente",
    classificacaoOriginal:plain(at(row,["classificacao"])),data:date,
    unidade:plain(at(row,["unidade"])),empresa:plain(at(row,["empresa"])),
-   colaborador:person,responsavel:person,funcao:plain(at(row,["funcao"])),setor:"",
+   colaborador:person,responsavel:person,funcao:plain(at(row,["funcao"])),
+   ...(()=>{const ghe=plain(at(row,["ghe","grupo homogeneo de exposicao","grupo homogeneo de exposicao (ghe)"]));const setor=ghe||plain(at(row,["setor"]));return {...(ghe?{ghe}:{}),...(setor?{setor}:{})};})(),
    houveAfastamento:leave,diasPerdidos:lost,diasDebitados:debited,
    catOriginal:cat,catEmitida:norm(cat).includes("nao")?"Não":norm(cat).includes("emit")?"Sim":"Em análise",
    parteCorpoOriginal:part,partesCorpo:parts,
@@ -108,10 +109,10 @@ function buildIndicators(records,hht){
   criterioFrequencia:"Acidentes com afastamento × 1.000.000 / HHT, conforme planilha",
   criterioGravidade:"(Dias perdidos + dias debitados) × 1.000.000 / HHT"};
 }
-const fields=["fonteRegistroId","titulo","tipo","classificacaoOriginal","data","unidade","empresa","colaborador","responsavel","funcao","houveAfastamento","diasPerdidos","diasDebitados","catOriginal","catEmitida","parteCorpoOriginal","partesCorpo","grupoCausa","descricao","status","referenciaAno"];
+const fields=["ghe","setor","fonteRegistroId","titulo","tipo","classificacaoOriginal","data","unidade","empresa","colaborador","responsavel","funcao","houveAfastamento","diasPerdidos","diasDebitados","catOriginal","catEmitida","parteCorpoOriginal","partesCorpo","grupoCausa","descricao","status","referenciaAno"];
 function same(x,y){return JSON.stringify(x)===JSON.stringify(y);}
 function changes(before,next){
- const diff={};for(const k of fields)if(!same(before[k]??null,next[k]??null))diff[k]={antes:before[k]??null,depois:next[k]??null};
+ const diff={};for(const k of fields)if(Object.hasOwn(next,k)&&!same(before[k]??null,next[k]??null))diff[k]={antes:before[k]??null,depois:next[k]??null};
  return diff;
 }
 async function sha256(file){const bytes=await crypto.subtle.digest("SHA-256",await file.arrayBuffer());return [...new Uint8Array(bytes)].map(b=>b.toString(16).padStart(2,"0")).join("");}

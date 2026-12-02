@@ -6,9 +6,9 @@ import {setupLibrary,renderLibrary,loadLibrary,clearLibrary,libraryStats,library
 import {setupUserAdmin,renderUserAdmin,loadUserAdmin,resetUserAdmin} from "./usuarios-admin.js";
 import {renderBodyMap,setupBodyMap,bodyFields,BODY_AREAS,regionsOf} from "./mapa-corporal.js?v=20261202-anatomia-unificada";
 import {renderPgrDashboard,loadPgrIndicators,clearPgrIndicators} from "./pgr-dashboard.js";
-import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js?v=20261202-status";
-import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-status";
-import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-status";
+import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js?v=20261202-ghe";
+import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-ghe";
+import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-ghe";
 import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,renderSignaturePage} from "./assinaturas.js";
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";
 
@@ -20,7 +20,7 @@ const $=s=>document.querySelector(s),keys=["incidentes","inspecoes","epis","trei
 const names={dashboard:"Visão geral",incidentes:"Incidentes",inspecoes:"Inspeções",epis:"Controle de EPIs",treinamentos:"Treinamentos",acoes:"Ações corretivas",colaboradores:"Colaboradores",relatorios:"Relatórios",evidencias:"Evidências",assinaturas:"Assinaturas eletrônicas",programas:"Programas e laudos",usuarios:"Gestão de usuários"};
 const descriptions={incidentes:"Registre acidentes, quase acidentes e condições inseguras.",inspecoes:"Acompanhe vistorias de campo e verificações de conformidade.",epis:"Controle entregas, substituições e validade dos EPIs.",treinamentos:"Gerencie capacitações e reciclagens NR.",acoes:"Gerencie responsáveis, prazos e ações preventivas.",colaboradores:"Organize a equipe técnica por função e setor."};
 const specs={
- incidentes:[["titulo","Ocorrência","text",true],["tipo","Tipo","select","Acidente|Quase acidente|Condição insegura|Incidente"],["data","Data","date",true],["setor","Setor","select","Campo|MDU|Construção|Técnico|Comercial|Administrativo"],["responsavel","Responsável","text",true],["gravidade","Gravidade","select","Baixa|Média|Alta|Crítica"],["status","Status","select","Aberto|Em análise|Concluído"],["descricao","Descrição","textarea"]],
+ incidentes:[["titulo","Ocorrência","text",true],["tipo","Tipo","select","Acidente|Quase acidente|Condição insegura|Incidente"],["data","Data","date",true],["setor","Setor / GHE","text"],["responsavel","Responsável","text",true],["gravidade","Gravidade","select","Baixa|Média|Alta|Crítica"],["status","Status","select","Aberto|Em análise|Concluído"],["descricao","Descrição","textarea"]],
  inspecoes:[["titulo","Inspeção","text",true],["tipo","Tipo","select","Campo|Veículo|Ferramentas|EPI|Instalação|Altura"],["data","Data","date",true],["setor","Setor","select","Campo|MDU|Construção|Técnico|Comercial|Administrativo"],["responsavel","Inspetor","text",true],["status","Resultado","select","Conforme|Pendente|Não conforme"],["descricao","Observações","textarea"]],
  epis:[["titulo","Equipamento","text",true],["tipo","Categoria","select","Capacete|Óculos|Luvas|Cinturão|Botina|Protetor auricular|Outro"],["responsavel","Colaborador","text",true],["data","Data de entrega","date",true],["validade","Validade ou revisão","date"],["status","Situação","select","Entregue|Pendente|Vencido|Substituído"],["descricao","CA / série / observações","textarea"]],
  treinamentos:[["titulo","Treinamento","text",true],["tipo","Norma","select","NR-10|NR-35|NR-06|NR-01|Direção defensiva|Integração|Outros"],["responsavel","Turma / colaborador","text",true],["data","Realização","date",true],["validade","Reciclagem","date"],["status","Situação","select","Em dia|Pendente|Vencido"],["descricao","Observações","textarea"]],
@@ -149,13 +149,13 @@ function openIncidentDetails(id){
  if(!item)return toast("Registro não encontrado.",true);
  const fields=[
   ["titulo","Ocorrência",true],["tipo","Tipo"],["data","Data"],["status","Status"],["gravidade","Gravidade"],
-  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
+  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor / GHE"],["ghe","GHE de origem"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
   ["classificacaoOriginal","Classificação original"],["naturezaLesao","Natureza da lesão"],["partesCorpo","Regiões corporais atingidas",true],
   ["parteCorpoOriginal","Região corporal informada na origem",true],["houveAfastamento","Houve afastamento?"],["diasPerdidos","Dias perdidos"],["diasDebitados","Dias debitados"],
   ["catEmitida","CAT emitida?"],["catOriginal","CAT informada na origem"],["grupoCausa","Grupo de causa",true],["descricao","Descrição",true]
  ];
  const present=v=>v!==null&&v!==undefined&&String(v).trim()!=="";
- const additional=new Set(["colaborador","funcao","classificacaoOriginal","parteCorpoOriginal","diasDebitados","catOriginal","grupoCausa"]);
+ const additional=new Set(["ghe","colaborador","funcao","classificacaoOriginal","parteCorpoOriginal","diasDebitados","catOriginal","grupoCausa"]);
  const renderField=([key,label,wide])=>{
   const raw=item[key];
   if(additional.has(key)&&!present(raw))return "";
@@ -181,7 +181,7 @@ async function refresh(version=sessionVersion){
  if(!expectedUid||auth.currentUser?.uid!==expectedUid||version!==sessionVersion)throw Error("Sessão expirada.");
  const entries=await Promise.all(keys.map(async k=>{
   const snap=await getDocs(collection(db,k));
-  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"&&row.status!==undefined)row.status=normalizeIncidentStatus(row.status);return row;})];
+  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"){if(row.status!==undefined)row.status=normalizeIncidentStatus(row.status);if(!row.setor&&row.ghe)row.setor=row.ghe;}return row;})];
  }));
  if(auth.currentUser?.uid!==expectedUid||version!==sessionVersion)return;
  await Promise.all([loadLibrary(),loadPgrIndicators(db),loadSignatureSessions()]);
@@ -233,7 +233,7 @@ async function remove(section,id){
 }
 
 function download(text,filename,type){let blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-function exportCsv(k){let cols=["id",...specs[k].map(s=>s[0]),...(k==="incidentes"?["empresa","unidade","naturezaLesao","houveAfastamento","diasPerdidos","catEmitida","partesCorpo"]:[]),"criadoEm"];let out=[cols,...data[k].map(r=>cols.map(x=>Array.isArray(r[x])?r[x].join(", "):(r[x]??"")))].map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(";")).join("\r\n");download("\ufeff"+out,"TECHNET-SST-"+k+"-"+today()+".csv","text/csv;charset=utf-8");toast("CSV preparado.");}
+function exportCsv(k){let cols=["id",...specs[k].map(s=>s[0]),...(k==="incidentes"?["ghe","empresa","unidade","naturezaLesao","houveAfastamento","diasPerdidos","catEmitida","partesCorpo"]:[]),"criadoEm"];let out=[cols,...data[k].map(r=>cols.map(x=>Array.isArray(r[x])?r[x].join(", "):(r[x]??"")))].map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(";")).join("\r\n");download("\ufeff"+out,"TECHNET-SST-"+k+"-"+today()+".csv","text/csv;charset=utf-8");toast("CSV preparado.");}
 function exportAll(){download(JSON.stringify({projeto:"TECHNET SST",ambiente:mode,exportadoEm:new Date().toISOString(),dados:data},null,2),"TECHNET-SST-"+today()+".json","application/json;charset=utf-8");toast("Backup exportado.");}
 
 async function login(){

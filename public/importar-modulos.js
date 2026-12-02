@@ -75,7 +75,7 @@ function parseRows(sheet,X,profile,sourceName){
  const row=headings[0].line,header=matrix[row].map(v=>norm(v));
  const found=new Map(),errors=[],used=new Set();
  for(let i=0;i<header.length;i++){
-  const key=matchKey(profile,header[i]);
+  const key=profile===MAIN.incidentes&&["ghe","grupo homogeneo de exposicao","grupo homogeneo de exposicao (ghe)"].includes(header[i])?"ghe":matchKey(profile,header[i]);
   if(key){
    if(found.has(key)){errors.push("Há duas colunas que representam "+key+". Renomeie a coluna ambígua.");}
    else found.set(key,i);
@@ -99,6 +99,7 @@ function parseRows(sheet,X,profile,sourceName){
    if(val.length>1200){errors.push("Linha "+(i+1)+": "+key+" excede 1.200 caracteres.");continue;}
    item[key]=profile===MAIN.incidentes&&key==="status"?normalizeIncidentStatus(val):val;present.push(key);
   }
+  if(profile===MAIN.incidentes&&item.ghe){item.setor=item.ghe;if(!present.includes("setor"))present.push("setor");}
   if(!Object.keys(item).length)continue;
   const sourceId=idPosition>=0?String(line[idPosition]??"").trim():"";
   if(sourceId.length>100){errors.push("Linha "+(i+1)+": identificador acima de 100 caracteres.");continue;}
