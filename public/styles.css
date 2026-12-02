@@ -546,3 +546,26 @@ body.signature-public-active{overflow:hidden}
 #incident-detail-fields dt{font-size:11px;font-weight:700;color:var(--text2)}
 #incident-detail-fields dd{margin:0;font-size:13px;line-height:1.5;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
 .table-row-actions button[data-action="view-incident"]{flex-shrink:0}
+
+/* Mapa anatômico unificado: mesma escala, geometria e paleta nas duas vistas. */
+#body-dashboard .sst-anatomy-visual{justify-content:center;gap:8px;padding:18px 14px;min-width:0;background:var(--bg)}
+#body-dashboard .sst-anatomy-figure{display:block;width:min(100%,270px);height:auto;aspect-ratio:320/650;max-height:500px;flex:none;overflow:visible}
+#body-dashboard .sst-anatomy-shadow{fill:#71808d;opacity:.12}
+#body-dashboard .sst-anatomy-zone{cursor:pointer;outline:none}
+#body-dashboard .sst-anatomy-zone>path{stroke:#b4c0ca;stroke-width:.8;stroke-linejoin:round;transition:stroke .15s,filter .15s}
+#body-dashboard .sst-anatomy-zone.heat-0>path{fill:url(#sst-anatomy-fill-0)}
+#body-dashboard .sst-anatomy-zone.heat-1>path{fill:url(#sst-anatomy-fill-1)}
+#body-dashboard .sst-anatomy-zone.heat-2>path{fill:url(#sst-anatomy-fill-2)}
+#body-dashboard .sst-anatomy-zone.heat-3>path{fill:url(#sst-anatomy-fill-3)}
+#body-dashboard .sst-anatomy-zone.heat-4>path{fill:url(#sst-anatomy-fill-4)}
+#body-dashboard .sst-anatomy-zone:not(.heat-0)>path{stroke:#a67767;stroke-opacity:.5}
+#body-dashboard .sst-anatomy-zone:hover>path,#body-dashboard .sst-anatomy-zone:focus-visible>path,#body-dashboard .sst-anatomy-zone.is-selected>path{stroke:#b91f36;stroke-opacity:1;stroke-width:2.8;filter:brightness(1.04)}
+#body-dashboard .sst-anatomy-contours{pointer-events:none;fill:none;stroke:#82919f;stroke-width:1.4;stroke-linecap:round;opacity:.28}
+#body-dashboard .sst-anatomy-caption{font-size:11px;letter-spacing:.9px;font-weight:800;text-transform:uppercase;color:var(--text2);text-align:center}
+#body-dashboard .body-legend .zone-0{background:#d3dce3}
+#body-dashboard .body-legend .zone-1{background:#a6d9c7}
+#body-dashboard .body-legend .zone-2{background:#f4d17e}
+#body-dashboard .body-legend .zone-3{background:#efa565}
+#body-dashboard .body-legend .zone-4{background:#d94e62}
+body.dark #body-dashboard .sst-anatomy-zone:hover>path,body.dark #body-dashboard .sst-anatomy-zone:focus-visible>path,body.dark #body-dashboard .sst-anatomy-zone.is-selected>path{stroke:#ff8a9a}
+@media(max-width:720px){#body-dashboard .sst-anatomy-figure{width:min(100%,235px);max-height:460px}#body-dashboard .sst-anatomy-visual{padding:14px 10px}}
