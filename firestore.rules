@@ -107,10 +107,10 @@ service cloud.firestore {
       allow update, delete: if false;
     }
     match /{collection}/{docId} {
-      allow read: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores'] && member();
-      allow create: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores']
+      allow read: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && member();
+      allow create: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst']
         && manager() && request.resource.data.keys().hasAll(['titulo', 'criadoEm']);
-      allow update, delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores'] && manager();
+      allow update, delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager();
     }
   }
 }
