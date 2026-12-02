@@ -50,6 +50,7 @@ const symbols={
  "check-circle":'<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
  "clock":'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/>',
  "search":'<circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/>',
+ "eye":'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
  "edit":'<path d="m5 19 4-.8L20 7a2 2 0 0 0-3-3L6 15l-1 4Z"/>',
  "trash":'<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/>',
  "x":'<path d="M6 6l12 12M18 6 6 18"/>',
@@ -88,7 +89,7 @@ function documentsOverview(){
 }
 function home(){let checks=count("inspecoes"),good=data.inspecoes.filter(x=>x.status==="Conforme").length,pending=data.acoes.filter(x=>x.status!=="Concluída").length;return intro("Visão geral","Acompanhamento dos registros, indicadores e pendências de SST.",button("Exportar dados","download","export-all")+renderImportHubButton(role)+button("Novo registro","plus","new-incidentes","btn-primary"))+banner()+'<div class="kpi-grid">'+kpi("Colaboradores",count("colaboradores"),"users","blue","Equipe cadastrada")+kpi("Ocorrências",count("incidentes"),"alert-triangle","red","Registros de incidentes")+kpi("Inspeções conformes",checks?Math.round(100*good/checks)+"%":"—","shield-check","green",good+" de "+checks+" inspeções")+kpi("Ações pendentes",pending,"clock","orange","Precisam de atenção")+'</div><div class="dashboard-grid">'+charts()+donut()+'</div><div class="dashboard-bottom">'+feed()+tasks()+'</div>'+documentsOverview()+renderAccidentIndicators(libraryEvidencias())+renderPgrDashboard(libraryProgramas())+renderBodyMap(data.incidentes);}
 function cell(key,value){if(key==="partesCorpo")return regionsOf({partesCorpo:value}).map(x=>BODY_AREAS.find(a=>a[0]===x)?.[1]||x).join(", ")||"—";return ["status","gravidade","prioridade"].includes(key)?pill(value):["data","validade","prazo"].includes(key)?date(value):escape(value||"—");}
-function rows(section){let a=sorted(data[section]);if(search){let q=search.toLowerCase();a=a.filter(r=>Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)));}if(statusFilter)a=a.filter(r=>r.status===statusFilter);return a.map(r=>'<tr>'+display[section].map(k=>'<td>'+(k==="titulo"?'<strong>'+cell(k,r[k])+'</strong>':cell(k,r[k]))+'</td>').join("")+'<td><div class="table-row-actions">'+(canWrite()?'<button type="button" title="Editar" data-action="edit" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("edit")+'</button><button type="button" title="Excluir" data-action="delete" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("trash")+'</button>':"Somente leitura")+'</div></td></tr>').join("");}
+function rows(section){let a=sorted(data[section]);if(search){let q=search.toLowerCase();a=a.filter(r=>Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)));}if(statusFilter)a=a.filter(r=>r.status===statusFilter);return a.map(r=>'<tr>'+display[section].map(k=>'<td>'+(k==="titulo"?'<strong>'+cell(k,r[k])+'</strong>':cell(k,r[k]))+'</td>').join("")+'<td><div class="table-row-actions">'+(section==="incidentes"?'<button type="button" title="Visualizar incidente" aria-label="Visualizar incidente" data-action="view-incident" data-id="'+escape(r.id)+'">'+ico("eye")+'</button>':"")+(canWrite()?'<button type="button" title="Editar" data-action="edit" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("edit")+'</button><button type="button" title="Excluir" data-action="delete" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("trash")+'</button>':section==="incidentes"?"":"Somente leitura")+'</div></td></tr>').join("");}
 function listing(section){let states=[...new Set(data[section].map(r=>r.status).filter(Boolean))];return intro(names[section],descriptions[section],button("Exportar CSV","download","export-"+section)+renderModuleImporterButton(section,role)+(section==="incidentes"?renderSpreadsheetButton(role)+renderAccidentImportButton(role):"")+(canWrite()?button("Novo registro","plus","new-"+section,"btn-primary"):""))+banner()+'<article class="card table-card"><div class="table-toolbar"><div><h2>Registros cadastrados</h2><p class="subtitle">'+count(section)+' registro(s) no total</p></div><div class="table-actions"><label class="search-box">'+ico("search")+'<input id="table-search" autocomplete="off" placeholder="Buscar registros..." value="'+escape(search)+'"></label><select class="filter-select" id="table-filter"><option value="">Todos os status</option>'+states.map(s=>'<option value="'+escape(s)+'" '+(s===statusFilter?"selected":"")+'>'+escape(s)+'</option>').join("")+'</select></div></div><div class="table-scroll"><table class="data-table"><thead><tr>'+display[section].map(k=>'<th>'+escape(specs[section].find(s=>s[0]===k)?.[1]||(k==="partesCorpo"?"Regiões atingidas":k))+'</th>').join("")+'<th>Ações</th></tr></thead><tbody id="table-body">'+rows(section)+'</tbody></table></div><div class="empty-state" id="empty-filter" '+(rows(section)?"hidden":"")+'>'+ico("search")+'<strong>Nenhum resultado</strong><p>Altere os filtros ou crie um registro.</p></div></article>';}
 function reports(){return intro("Relatórios","Exporte os dados para auditorias e acompanhamento gerencial.",button("Exportar tudo","download","export-all","btn-primary")+renderImportHubButton(role))+banner()+'<div class="report-callout">'+ico("shield-check")+'<span>Verifique os dados e documentos originais antes de usá-los como evidência normativa.</span></div><div class="report-grid">'+keys.map(k=>'<article class="card report-box"><span class="kpi-icon ic-blue">'+ico("file-text")+'</span><h3>'+escape(names[k])+'</h3><p>'+escape(descriptions[k])+'</p><p class="report-total"><strong>'+count(k)+'</strong> registros cadastrados</p>'+button("Baixar CSV","download","export-"+k)+'</article>').join("")+'</div>';}
 
@@ -121,7 +122,7 @@ function header(){
 }
 function render(){
  updateGate();
- if(mode!=="cloud")return;
+ if(mode!=="cloud"){closeIncidentDetails();return;}
  const hash=location.hash.slice(1);
  current=names[hash]?hash:"dashboard";
  if(current==="usuarios"&&role!=="admin")current="dashboard";
@@ -134,6 +135,41 @@ function render(){
  $("#pending-badge").textContent=data.acoes.filter(x=>x.status!=="Concluída").length;
  $("#content").innerHTML=current==="dashboard"?home():current==="relatorios"?reports():current==="usuarios"?renderUserAdmin():current==="assinaturas"?renderSignaturePage():["evidencias","programas"].includes(current)?renderLibrary(current):listing(current);
  icons();header();
+}
+
+function closeIncidentDetails(){
+ const dialog=$("#incident-detail-dialog");
+ if(dialog?.open)dialog.close();
+ $("#incident-detail-fields")?.replaceChildren();
+}
+function openIncidentDetails(id){
+ if(mode!=="cloud"||!user||auth.currentUser?.uid!==user.uid)return;
+ const item=data.incidentes.find(r=>r.id===id);
+ if(!item)return toast("Registro não encontrado.",true);
+ const fields=[
+  ["titulo","Ocorrência",true],["tipo","Tipo"],["data","Data"],["status","Status"],["gravidade","Gravidade"],
+  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
+  ["classificacaoOriginal","Classificação original"],["naturezaLesao","Natureza da lesão"],["partesCorpo","Regiões corporais atingidas",true],
+  ["parteCorpoOriginal","Região corporal informada na origem",true],["houveAfastamento","Houve afastamento?"],["diasPerdidos","Dias perdidos"],["diasDebitados","Dias debitados"],
+  ["catEmitida","CAT emitida?"],["catOriginal","CAT informada na origem"],["grupoCausa","Grupo de causa",true],["descricao","Descrição",true]
+ ];
+ const present=v=>v!==null&&v!==undefined&&String(v).trim()!=="";
+ const additional=new Set(["colaborador","funcao","classificacaoOriginal","parteCorpoOriginal","diasDebitados","catOriginal","grupoCausa"]);
+ const renderField=([key,label,wide])=>{
+  const raw=item[key];
+  if(additional.has(key)&&!present(raw))return "";
+  let value;
+  if(key==="partesCorpo"){
+   const names=regionsOf(item).map(x=>BODY_AREAS.find(a=>a[0]===x)?.[1]||x);
+   value=escape(names.join(", ")||(Array.isArray(raw)?raw.join(", "):raw)||item.parteCorpoOriginal||"Não informado");
+  }else if(!present(raw))value="Não informado";
+  else if(key==="data")value=date(raw);
+  else if(key==="status"||key==="gravidade")value=pill(raw);
+  else value=escape(raw===true?"Sim":raw===false?"Não":raw);
+  return '<div class="form-field incident-detail-field '+(wide?"wide":"")+'"><dt>'+escape(label)+'</dt><dd>'+value+'</dd></div>';
+ };
+ $("#incident-detail-fields").innerHTML=fields.map(renderField).join("");
+ $("#incident-detail-dialog").showModal();
 }
 
 function formFields(section,old){return specs[section].map(([key,label,type,opts])=>{let v=old?.[key]??(key==="data"?today():""),required=opts===true?"required":"";let control=type==="select"?'<select name="'+key+'"><option value="">Selecione...</option>'+String(opts).split("|").map(c=>'<option value="'+escape(c)+'" '+(v===c?"selected":"")+'>'+escape(c)+'</option>').join("")+'</select>':type==="textarea"?'<textarea name="'+key+'">'+escape(v)+'</textarea>':'<input type="'+type+'" name="'+key+'" value="'+escape(v)+'" '+required+' maxlength="180">';return '<div class="form-field '+(key==="titulo"||type==="textarea"?"wide":"")+'"><label>'+escape(label)+(required?" *":"")+'</label>'+control+'</div>';}).join("")+(section==="incidentes"?bodyFields(old):"");}
@@ -287,11 +323,14 @@ onAuthStateChanged(auth,bootstrap,err=>{
  render();
 });
 
-document.addEventListener("click",ev=>{let el=ev.target.closest("[data-action]");if(!el)return;let act=el.dataset.action;if(act==="login")$("#auth-dialog").showModal();else if(act.startsWith("new-"))openForm(act.slice(4));else if(act==="edit")openForm(el.dataset.section,el.dataset.id);else if(act==="delete")remove(el.dataset.section,el.dataset.id);else if(act.startsWith("export-"))act==="export-all"?exportAll():exportCsv(act.slice(7));});
+document.addEventListener("click",ev=>{let el=ev.target.closest("[data-action]");if(!el)return;let act=el.dataset.action;if(act==="login")$("#auth-dialog").showModal();else if(act.startsWith("new-"))openForm(act.slice(4));else if(act==="view-incident")openIncidentDetails(el.dataset.id);else if(act==="edit")openForm(el.dataset.section,el.dataset.id);else if(act==="delete")remove(el.dataset.section,el.dataset.id);else if(act.startsWith("export-"))act==="export-all"?exportAll():exportCsv(act.slice(7));});
 function filterRows(){if(!keys.includes(current))return;let contents=rows(current);$("#table-body").innerHTML=contents;$("#empty-filter").hidden=!!contents;}
 document.addEventListener("input",ev=>{if(ev.target.id==="table-search"){search=ev.target.value;filterRows();}});
 document.addEventListener("change",ev=>{if(ev.target.id==="table-filter"){statusFilter=ev.target.value;filterRows();}});
 window.addEventListener("hashchange",()=>{search="";statusFilter="";render();$("#sidebar").classList.remove("open");$("#overlay").hidden=true;});
+$("#incident-detail-close").addEventListener("click",closeIncidentDetails);
+$("#incident-detail-done").addEventListener("click",closeIncidentDetails);
+$("#incident-detail-dialog").addEventListener("close",()=>$("#incident-detail-fields").replaceChildren());
 $("#record-form").addEventListener("submit",save);
 $("#dialog-close").addEventListener("click",()=>$("#record-dialog").close());
 $("#dialog-cancel").addEventListener("click",()=>$("#record-dialog").close());
