@@ -1,3 +1,4 @@
+import {withPgrGhe} from "./pgr-ghe.js?v=20261202-pgr";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
@@ -7,8 +8,8 @@ import {setupUserAdmin,renderUserAdmin,loadUserAdmin,resetUserAdmin} from "./usu
 import {renderBodyMap,setupBodyMap,bodyFields,BODY_AREAS,regionsOf} from "./mapa-corporal.js?v=20261202-anatomia-unificada";
 import {renderPgrDashboard,loadPgrIndicators,clearPgrIndicators} from "./pgr-dashboard.js";
 import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js?v=20261202-ghe";
-import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-ghe";
-import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-ghe";
+import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-pgr";
+import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-pgr";
 import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,renderSignaturePage} from "./assinaturas.js";
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";
 
@@ -149,13 +150,13 @@ function openIncidentDetails(id){
  if(!item)return toast("Registro não encontrado.",true);
  const fields=[
   ["titulo","Ocorrência",true],["tipo","Tipo"],["data","Data"],["status","Status"],["gravidade","Gravidade"],
-  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor / GHE"],["ghe","GHE de origem"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
+  ["empresa","Empresa"],["unidade","Unidade / estabelecimento"],["setor","Setor / GHE"],["ghe","GHE de origem"],["ghePgrFonte","PGR de referência"],["colaborador","Colaborador"],["responsavel","Responsável"],["funcao","Função"],
   ["classificacaoOriginal","Classificação original"],["naturezaLesao","Natureza da lesão"],["partesCorpo","Regiões corporais atingidas",true],
   ["parteCorpoOriginal","Região corporal informada na origem",true],["houveAfastamento","Houve afastamento?"],["diasPerdidos","Dias perdidos"],["diasDebitados","Dias debitados"],
   ["catEmitida","CAT emitida?"],["catOriginal","CAT informada na origem"],["grupoCausa","Grupo de causa",true],["descricao","Descrição",true]
  ];
  const present=v=>v!==null&&v!==undefined&&String(v).trim()!=="";
- const additional=new Set(["ghe","colaborador","funcao","classificacaoOriginal","parteCorpoOriginal","diasDebitados","catOriginal","grupoCausa"]);
+ const additional=new Set(["ghe","ghePgrFonte","colaborador","funcao","classificacaoOriginal","parteCorpoOriginal","diasDebitados","catOriginal","grupoCausa"]);
  const renderField=([key,label,wide])=>{
   const raw=item[key];
   if(additional.has(key)&&!present(raw))return "";
@@ -181,7 +182,7 @@ async function refresh(version=sessionVersion){
  if(!expectedUid||auth.currentUser?.uid!==expectedUid||version!==sessionVersion)throw Error("Sessão expirada.");
  const entries=await Promise.all(keys.map(async k=>{
   const snap=await getDocs(collection(db,k));
-  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"){if(row.status!==undefined)row.status=normalizeIncidentStatus(row.status);if(!row.setor&&row.ghe)row.setor=row.ghe;}return row;})];
+  return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"){if(row.status!==undefined)row.status=normalizeIncidentStatus(row.status);if(!row.setor&&row.ghe)row.setor=row.ghe;return withPgrGhe(row);}return row;})];
  }));
  if(auth.currentUser?.uid!==expectedUid||version!==sessionVersion)return;
  await Promise.all([loadLibrary(),loadPgrIndicators(db),loadSignatureSessions()]);
@@ -233,7 +234,7 @@ async function remove(section,id){
 }
 
 function download(text,filename,type){let blob=new Blob([text],{type}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),2000);}
-function exportCsv(k){let cols=["id",...specs[k].map(s=>s[0]),...(k==="incidentes"?["ghe","empresa","unidade","naturezaLesao","houveAfastamento","diasPerdidos","catEmitida","partesCorpo"]:[]),"criadoEm"];let out=[cols,...data[k].map(r=>cols.map(x=>Array.isArray(r[x])?r[x].join(", "):(r[x]??"")))].map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(";")).join("\r\n");download("\ufeff"+out,"TECHNET-SST-"+k+"-"+today()+".csv","text/csv;charset=utf-8");toast("CSV preparado.");}
+function exportCsv(k){let cols=["id",...specs[k].map(s=>s[0]),...(k==="incidentes"?["ghe","ghePgrFonte","empresa","unidade","naturezaLesao","houveAfastamento","diasPerdidos","catEmitida","partesCorpo"]:[]),"criadoEm"];let out=[cols,...data[k].map(r=>cols.map(x=>Array.isArray(r[x])?r[x].join(", "):(r[x]??"")))].map(row=>row.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(";")).join("\r\n");download("\ufeff"+out,"TECHNET-SST-"+k+"-"+today()+".csv","text/csv;charset=utf-8");toast("CSV preparado.");}
 function exportAll(){download(JSON.stringify({projeto:"TECHNET SST",ambiente:mode,exportadoEm:new Date().toISOString(),dados:data},null,2),"TECHNET-SST-"+today()+".json","application/json;charset=utf-8");toast("Backup exportado.");}
 
 async function login(){

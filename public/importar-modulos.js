@@ -1,3 +1,4 @@
+import {withPgrGhe} from "./pgr-ghe.js?v=20261202-pgr";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 
@@ -100,6 +101,7 @@ function parseRows(sheet,X,profile,sourceName){
    item[key]=profile===MAIN.incidentes&&key==="status"?normalizeIncidentStatus(val):val;present.push(key);
   }
   if(profile===MAIN.incidentes&&item.ghe){item.setor=item.ghe;if(!present.includes("setor"))present.push("setor");}
+  if(profile===MAIN.incidentes&&!item.setor){const match=withPgrGhe(item);if(match.ghePgrFonte){Object.assign(item,match);present.push("setor","ghePgrFonte");}}
   if(!Object.keys(item).length)continue;
   const sourceId=idPosition>=0?String(line[idPosition]??"").trim():"";
   if(sourceId.length>100){errors.push("Linha "+(i+1)+": identificador acima de 100 caracteres.");continue;}

@@ -1,3 +1,4 @@
+import {withPgrGhe} from "./pgr-ghe.js?v=20261202-pgr";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {collection,doc,getDoc,getDocs,writeBatch} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 let env,preview=null,handle=null,linkedModified=0,watchTimer=null,committing=false;
@@ -68,7 +69,7 @@ function parseAccidents(wb,X){
    descricao:plain(at(row,["descricao resumida","descricao"])),
    status:normalizeIncidentStatus(plain(at(row,["status"])))||"Em análise"
   };
-  mapped.push(out);
+  mapped.push(withPgrGhe(out));
  }
  if(!mapped.length)throw Error("Nenhum acidente válido encontrado na planilha.");
  if(mapped.length>100)throw Error("Importe até 100 acidentes por vez.");
@@ -109,7 +110,7 @@ function buildIndicators(records,hht){
   criterioFrequencia:"Acidentes com afastamento × 1.000.000 / HHT, conforme planilha",
   criterioGravidade:"(Dias perdidos + dias debitados) × 1.000.000 / HHT"};
 }
-const fields=["ghe","setor","fonteRegistroId","titulo","tipo","classificacaoOriginal","data","unidade","empresa","colaborador","responsavel","funcao","houveAfastamento","diasPerdidos","diasDebitados","catOriginal","catEmitida","parteCorpoOriginal","partesCorpo","grupoCausa","descricao","status","referenciaAno"];
+const fields=["ghe","ghePgrFonte","setor","fonteRegistroId","titulo","tipo","classificacaoOriginal","data","unidade","empresa","colaborador","responsavel","funcao","houveAfastamento","diasPerdidos","diasDebitados","catOriginal","catEmitida","parteCorpoOriginal","partesCorpo","grupoCausa","descricao","status","referenciaAno"];
 function same(x,y){return JSON.stringify(x)===JSON.stringify(y);}
 function changes(before,next){
  const diff={};for(const k of fields)if(Object.hasOwn(next,k)&&!same(before[k]??null,next[k]??null))diff[k]={antes:before[k]??null,depois:next[k]??null};
@@ -127,6 +128,7 @@ async function inspect(file){
   const existing=snap.docs.map(d=>({id:d.id,...d.data()}));
   const operations=accidents.mapped.map(item=>{
    const old=existing.find(x=>x.id===item.id||x.fonteRegistroId===item.fonteRegistroId&&x.data===item.data);
+   if(old?.setor&&item.ghePgrFonte&&!item.ghe){delete item.setor;delete item.ghePgrFonte;}
    const patch=old?changes(old,item):null;
    // preservar correção humana para região ambígua sem atribuir regiões artificiais
    if(old&&item.partesCorpo.length===0&&old.parteCorpoOriginal===item.parteCorpoOriginal&&old.partesCorpo?.length){
