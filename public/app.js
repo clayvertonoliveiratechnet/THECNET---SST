@@ -8,7 +8,7 @@ import {setupUserAdmin,renderUserAdmin,loadUserAdmin,resetUserAdmin} from "./usu
 import {renderBodyMap,setupBodyMap,bodyFields,BODY_AREAS,regionsOf} from "./mapa-corporal.js?v=20261202-anatomia-unificada";
 import {renderPgrDashboard,loadPgrIndicators,clearPgrIndicators} from "./pgr-dashboard.js";
 import {renderAccidentImportButton,setupAccidentImport,renderAccidentIndicators} from "./importar-acidentes.js?v=20261202-ghe";
-import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-pgr";
+import {setupSpreadsheetUpdates,renderSpreadsheetButton} from "./planilhas-sst.js?v=20261202-gravidade";
 import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} from "./importar-modulos.js?v=20261202-pgr";
 import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,renderSignaturePage} from "./assinaturas.js";
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";

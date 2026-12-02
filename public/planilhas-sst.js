@@ -59,6 +59,7 @@ function parseAccidents(wb,X){
    id,fonteRegistroId:idNo,fonteImportacao:"INDICADORES_DE_ACIDENTES-SST.xlsx",referenciaAno:Number(date.slice(0,4)),
    titulo:"Acidente "+idNo+" - "+person, tipo:"Acidente",
    classificacaoOriginal:plain(at(row,["classificacao"])),data:date,
+   ...(()=>{const value=plain(at(row,["gravidade","gravidade da ocorrencia"]));return value?{gravidade:({"baixa":"Baixa","media":"Média","alta":"Alta","critica":"Crítica"})[norm(value)]||value}:{};})(),
    unidade:plain(at(row,["unidade"])),empresa:plain(at(row,["empresa"])),
    colaborador:person,responsavel:person,funcao:plain(at(row,["funcao"])),
    ...(()=>{const ghe=plain(at(row,["ghe","grupo homogeneo de exposicao","grupo homogeneo de exposicao (ghe)"]));const setor=ghe||plain(at(row,["setor"]));return {...(ghe?{ghe}:{}),...(setor?{setor}:{})};})(),
@@ -110,7 +111,7 @@ function buildIndicators(records,hht){
   criterioFrequencia:"Acidentes com afastamento × 1.000.000 / HHT, conforme planilha",
   criterioGravidade:"(Dias perdidos + dias debitados) × 1.000.000 / HHT"};
 }
-const fields=["ghe","ghePgrFonte","setor","fonteRegistroId","titulo","tipo","classificacaoOriginal","data","unidade","empresa","colaborador","responsavel","funcao","houveAfastamento","diasPerdidos","diasDebitados","catOriginal","catEmitida","parteCorpoOriginal","partesCorpo","grupoCausa","descricao","status","referenciaAno"];
+const fields=["gravidade","ghe","ghePgrFonte","setor","fonteRegistroId","titulo","tipo","classificacaoOriginal","data","unidade","empresa","colaborador","responsavel","funcao","houveAfastamento","diasPerdidos","diasDebitados","catOriginal","catEmitida","parteCorpoOriginal","partesCorpo","grupoCausa","descricao","status","referenciaAno"];
 function same(x,y){return JSON.stringify(x)===JSON.stringify(y);}
 function changes(before,next){
  const diff={};for(const k of fields)if(Object.hasOwn(next,k)&&!same(before[k]??null,next[k]??null))diff[k]={antes:before[k]??null,depois:next[k]??null};
