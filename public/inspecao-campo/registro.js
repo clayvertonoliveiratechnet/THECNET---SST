@@ -29,3 +29,34 @@ export async function registerInspection(token,row,code){
   throw error;
  }
 }
+export async function readSharedLink(token){
+ try{
+  const snap=await getDoc(doc(db,'inspecaoCampoLinks',token));
+  return {state:snap.exists()?'ready':'invalid'};
+ }catch(error){
+  if(error.code==='permission-denied')return {state:'invalid'};
+  throw error;
+ }
+}
+export async function registerSharedInspection(token,row,attempt){
+ const {id,code}=attempt;
+ const receiptRef=doc(db,'inspecaoCampoRecibos',id);
+ const batch=writeBatch(db);
+ batch.set(receiptRef,{protocolo:code,enviadoEm:serverTimestamp()});
+ batch.set(doc(db,'inspecoes',id),{...buildFieldRecord(row,code,serverTimestamp()),linkCampo:token});
+ try{
+  await batch.commit();
+  return {code,time:new Date()};
+ }catch(error){
+  const receipt=await getDoc(receiptRef).then(snap=>snap.data()).catch(()=>null);
+  if(receipt?.protocolo===code)return {code,time:receipt.enviadoEm?.toDate()||new Date()};
+  if(error.code==='permission-denied'){
+   const link=await readSharedLink(token).catch(()=>null);
+   if(link?.state==='invalid')throw Object.assign(Error('invalid'),{inviteState:'invalid'});
+  }
+  throw error;
+ }
+}
+export function prepareSharedAttempt(){
+ return {id:randomHex(24),code:prepareAttempt()};
+}

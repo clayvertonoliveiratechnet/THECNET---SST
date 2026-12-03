@@ -1,4 +1,4 @@
-import {doc,setDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {doc,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {randomHex} from "./inspecao-campo/envio.js?v=20261203";
 import {CHECKS,OPTIONS,makePdf} from "./inspecao-campo/inspection.js?v=20261203";
 
@@ -20,21 +20,37 @@ function p(body,text){const el=document.createElement("p");el.textContent=text;b
 export async function openFieldInvite(db,canWrite,busyButton){
  if(!canWrite()||busyButton.disabled)return;
  busyButton.disabled=true;
- const {d,body}=showDialog("Link de inspeção de campo");
- const hint=p(body,"Gerando um link individual…");hint.setAttribute("role","status");
+ const {d,body}=showDialog("Link compartilhado de inspeção");
+ const hint=p(body,"Carregando o link…");hint.setAttribute("role","status");
+ const config=doc(db,"inspecaoCampoConfig","ativo");
+ const loadLink=replace=>runTransaction(db,async tx=>{
+  const current=await tx.get(config);
+  if(current.exists()&&!replace)return current.data().token;
+  const token=randomHex(24);
+  tx.set(doc(db,"inspecaoCampoLinks",token),{criadoEm:serverTimestamp()});
+  tx.set(config,{token,atualizadoEm:serverTimestamp()});
+  return token;
+ });
  try{
-  const id=randomHex(24);
-  await setDoc(doc(db,"inspecaoCampoConvites",id),{criadoEm:serverTimestamp(),enviadoEm:null,protocolo:null});
+  const id=await loadLink(false);
   if(!d.open||!canWrite())return;
-  hint.textContent="Copie o link para quem fará a inspeção. Funciona sem conta, por até 72 horas, e aceita uma única resposta.";
-  const input=document.createElement("input");input.type="url";input.readOnly=true;input.setAttribute("aria-label","Link individual da inspeção");input.className="sign-url";
-  input.value=new URL("./inspecao-campo/index.html#convite="+id,location.href).href;
-  input.style.width="100%";body.append(input);
+  hint.textContent="Envie o mesmo link para toda a equipe. Ele aceita várias inspeções, sem conta. Cada envio gera um protocolo.";
+  const input=document.createElement("input");input.type="url";input.readOnly=true;input.setAttribute("aria-label","Link compartilhado da inspeção");input.className="sign-url";
+  const setLink=token=>{input.value=new URL("./inspecao-campo/index.html#link="+token,location.href).href;};
+  setLink(id);input.style.width="100%";body.append(input);
   const copy=document.createElement("button");copy.type="button";copy.className="btn btn-primary";copy.textContent="Copiar link";body.append(copy);
+  const rotate=document.createElement("button");rotate.type="button";rotate.className="btn";rotate.textContent="Substituir link";body.append(rotate);
   const note=p(body,"");note.setAttribute("role","status");
   copy.onclick=async()=>{try{await navigator.clipboard.writeText(input.value);note.textContent="Link copiado.";}
    catch{input.focus();input.select();note.textContent="Copie o endereço selecionado.";}};
- }catch{if(d.open)hint.textContent="Não foi possível gerar o link. Confira a conexão ou suas permissões e tente novamente.";}
+  rotate.onclick=async()=>{
+   if(!canWrite()||!confirm("Substituir este link? O endereço anterior deixará de aceitar envios, sem apagar inspeções já registradas."))return;
+   rotate.disabled=copy.disabled=true;
+   try{setLink(await loadLink(true));note.textContent="Novo link ativo. Compartilhe este endereço com a equipe.";}
+   catch{note.textContent="Não foi possível substituir o link.";}
+   finally{rotate.disabled=copy.disabled=false;}
+  };
+ }catch{if(d.open)hint.textContent="Não foi possível carregar o link. Confira a conexão ou suas permissões e tente novamente.";}
  finally{busyButton.disabled=false;}
 }
 export function openFieldDetails(row){

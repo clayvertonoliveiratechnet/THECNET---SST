@@ -12,3 +12,4 @@ export function makeSubmission(save){
  return row=>pending??=(Promise.resolve().then(()=>save(row)).catch(error=>{pending=null;throw error;}));
 }
 export const randomHex=n=>Array.from(crypto.getRandomValues(new Uint8Array(n)),v=>v.toString(16).padStart(2,'0')).join('');
+export const sharedToken=hash=>/^#link=([a-f0-9]{48})$/.exec(hash)?.[1]??null;

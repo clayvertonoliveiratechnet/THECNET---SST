@@ -120,7 +120,7 @@ service cloud.firestore {
       let states = [d.checks.epi,d.checks.epc,d.checks.ferramentas,d.checks.veiculo,d.checks.altura,d.checks.eletrica,d.checks.local,d.checks.orientacao];
       let keys = ['origem','tipo','setor','titulo','data','unidade','responsavel','equipe','os','atividade',
         'descricao','checks','signature','aceite','status','protocolo','criadoEm'];
-      return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+      return d.keys().hasOnly(keys.concat(["linkCampo"])) && d.keys().hasAll(keys)
         && d.origem == 'formulario-campo' && d.tipo == 'Campo' && d.setor == 'Campo'
         && boundedText(d.titulo,1,140) && boundedText(d.unidade,1,100) && boundedText(d.responsavel,1,120)
         && boundedText(d.equipe,0,100) && boundedText(d.os,0,60) && boundedText(d.descricao,0,1400)
@@ -160,8 +160,62 @@ service cloud.firestore {
         && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
         && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo';
     }
+    function sharedConfig() {
+      return /databases/$(database)/documents/inspecaoCampoConfig/ativo;
+    }
+    function sharedLinkPath(token) {
+      return /databases/$(database)/documents/inspecaoCampoLinks/$(token);
+    }
+    function fieldReceiptPath(id) {
+      return /databases/$(database)/documents/inspecaoCampoRecibos/$(id);
+    }
+    function activeFieldLink(token) {
+      return token is string && fieldToken(token) && get(sharedConfig()).data.token == token;
+    }
+    function validFieldProtocol(code) {
+      return code is string && code.matches('^SST-[A-F0-9]{12}$');
+    }
+    function validSharedSubmission(id, d) {
+      let after = getAfter(fieldReceiptPath(id)).data;
+      return activeFieldLink(d.linkCampo) && !exists(fieldReceiptPath(id))
+        && after.enviadoEm == request.time && after.protocolo == d.protocolo;
+    }
+    match /inspecaoCampoConfig/ativo {
+      allow get: if manager();
+      allow create, update: if manager()
+        && request.resource.data.keys().hasOnly(['token','atualizadoEm'])
+        && request.resource.data.token is string && fieldToken(request.resource.data.token)
+        && request.resource.data.atualizadoEm == request.time
+        && !exists(sharedLinkPath(request.resource.data.token))
+        && getAfter(sharedLinkPath(request.resource.data.token)).data.criadoEm == request.time;
+    }
+    match /inspecaoCampoLinks/{token} {
+      allow get: if activeFieldLink(token);
+      allow create: if manager() && fieldToken(token)
+        && request.resource.data.keys().hasOnly(['criadoEm'])
+        && request.resource.data.criadoEm == request.time
+        && getAfter(sharedConfig()).data.token == token
+        && getAfter(sharedConfig()).data.atualizadoEm == request.time;
+    }
+    // O comprovante público não contém dados pessoais, link nem assinatura.
+    // Continua imutável se o gestor excluir o registro, impedindo reenvios.
+    match /inspecaoCampoRecibos/{id} {
+      allow get: if fieldToken(id);
+      allow create: if fieldToken(id)
+        && request.resource.data.keys().hasOnly(['protocolo','enviadoEm'])
+        && validFieldProtocol(request.resource.data.protocolo)
+        && request.resource.data.enviadoEm == request.time
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo'
+        && activeFieldLink(getAfter(fieldRowPath(id)).data.linkCampo);
+    }
     match /inspecoes/{id} {
-      allow create: if fieldToken(id) && consumeFieldInvite(id) && validFieldRow(request.resource.data);
+      allow create: if fieldToken(id) && validFieldRow(request.resource.data)
+        && (request.resource.data.keys().hasAny(['linkCampo'])
+          ? validSharedSubmission(id, request.resource.data)
+          : consumeFieldInvite(id));
     }
     match /importacoesPlanilhas/{id} {
       allow get, list, create: if admin();
@@ -175,8 +229,7 @@ service cloud.firestore {
       allow update: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
         && (collection != 'inspecoes' || (resource.data.get('origem', '') != 'formulario-campo'
           && request.resource.data.get('origem', '') != 'formulario-campo'));
-      allow delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
-        && (collection != 'inspecoes' || resource.data.get('origem', '') != 'formulario-campo');
+      allow delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager();
     }
   }
 }

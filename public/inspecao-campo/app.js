@@ -1,5 +1,5 @@
-import {inviteToken,makeSubmission} from './envio.js?v=20261203';
-import {readInvite,prepareAttempt,registerInspection} from './registro.js?v=20261203';
+import {inviteToken,sharedToken,makeSubmission} from './envio.js?v=20261203-compartilhado';
+import {readInvite,prepareAttempt,registerInspection,readSharedLink,prepareSharedAttempt,registerSharedInspection} from './registro.js?v=20261203-compartilhado';
 import {CHECKS,hasIssue,validateInspection,makePdf} from './inspection.js?v=20261203';
 const $=s=>document.querySelector(s), form=$('#inspection'),canvas=$('#signature'),ctx=canvas.getContext('2d'),feedback=$('#feedback'), finish=$('#finish');
 const date=new Date();
@@ -34,7 +34,7 @@ canvas.addEventListener('pointermove',event=>{
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===pointer){pointer=null;last=null;}});
 $('#clear').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);pointer=null;last=null;distance=0;$('#sign-status').textContent='Ainda não assinada';};
-const token=inviteToken(location.hash);
+const reusableToken=sharedToken(location.hash), token=reusableToken||inviteToken(location.hash);
 let frozenRow=null, attempt=null, ready=false;
 function showGate(title,note,retry=false){
  $('#gate-title').textContent=title;$('#gate-note').textContent=note;$('#gate-retry').hidden=!retry;
@@ -44,6 +44,7 @@ function showReceipt({code,time},row=null){
  ready=false;form.hidden=true;$('#gate').hidden=true;
  $('#receipt-title').textContent=row?'Inspeção enviada':'Inspeção já enviada';
  $('#receipt-code').textContent=code;
+ $('#another-inspection').hidden=!reusableToken;
  const download=$('#download-receipt');download.hidden=!row||!window.PDFLib;
  const reportTime=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(time??new Date());
  if(row)download.onclick=async()=>{
@@ -62,19 +63,19 @@ function showReceipt({code,time},row=null){
  $('#receipt').hidden=false;$('#receipt-title').focus();
 }
 function showInvalid(state){
- showGate(state==='expired'?'Link expirado':'É preciso um link de inspeção','Solicite um novo link individual ao responsável de SST.');
+ showGate(state==='expired'?'Link expirado':'É preciso um link de inspeção','Abra o link compartilhado pelo responsável de SST.');
 }
 async function loadInvite(){
  if(!token){showInvalid('invalid');return;}
  showGate('Verificando link…','Aguarde um instante.');
  try{
-  const invite=await readInvite(token);
+  const invite=await (reusableToken?readSharedLink(token):readInvite(token));
   if(invite.state==='used')return showReceipt(invite);
   if(invite.state!=='ready')return showInvalid(invite.state);
   $('#gate').hidden=true;form.hidden=false;form.dataset.access='ready';$('#checklist').disabled=false;$('#checklist-instructions').hidden=false;ready=true;finish.disabled=false;
  }catch{showGate('Não foi possível verificar o link','Confira sua conexão e tente novamente.',true);}
 }
-const submit=makeSubmission(row=>registerInspection(token,row,attempt));
+const submit=makeSubmission(row=>reusableToken?registerSharedInspection(token,row,attempt):registerInspection(token,row,attempt));
 async function complete(){
  if(!ready||busy)return;
  feedback.textContent='';
@@ -85,7 +86,7 @@ async function complete(){
   const row={...fields,aceite:form.elements.aceite.checked,checks:getChecks(),signature:distance>12?canvas.toDataURL('image/png'):null};
   const faults=validateInspection(row);
   if(faults.length){feedback.textContent=faults[0];if(!row.signature)canvas.scrollIntoView({block:'center'});return;}
-  frozenRow=row;attempt=prepareAttempt();
+  frozenRow=row;attempt=reusableToken?prepareSharedAttempt():prepareAttempt();
   for(const control of form.querySelectorAll('input,select,textarea,#clear'))control.disabled=true;
   canvas.classList.add('locked');
  }
@@ -94,12 +95,13 @@ async function complete(){
   const receipt=await submit(frozenRow);
   showReceipt(receipt,frozenRow);
  }catch(error){
-  if(error.inviteState==='used')showGate('Link já utilizado','Este link já recebeu uma resposta. Solicite outro link para uma nova inspeção.');
+  if(error.inviteState==='used')showGate('Link já utilizado','Este link já recebeu uma resposta. Use o link compartilhado do SST para uma nova inspeção.');
   else if(error.inviteState)showInvalid(error.inviteState);
   else{feedback.textContent='Não consegui confirmar o envio. Verifique sua conexão e tente novamente sem fechar a página.';finish.textContent='Tentar o mesmo envio';}
  }finally{busy=false;finish.disabled=!ready;}
 }
 form.addEventListener('submit',event=>{event.preventDefault();complete();});
 $('#gate-retry').onclick=loadInvite;
+$('#another-inspection').onclick=()=>location.reload();
 window.addEventListener('hashchange',()=>location.reload());
 loadInvite();

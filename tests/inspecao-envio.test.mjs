@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CHECKS,OPTIONS} from '../public/inspecao-campo/inspection.js';
-import {inviteToken,buildFieldRecord,makeSubmission} from '../public/inspecao-campo/envio.js';
+import {inviteToken,sharedToken,buildFieldRecord,makeSubmission} from '../public/inspecao-campo/envio.js';
 const checks={epi:'C',epc:'C',ferramentas:'C',veiculo:'C',altura:'C',eletrica:'C',local:'C',orientacao:'C'};
 test('link usa token completo no fragmento, nunca na consulta',()=>{
  const token='a'.repeat(48);
@@ -50,4 +50,11 @@ test('perguntas e alternativas ficam no HTML e coincidem com o modelo do PDF',()
   const choices=[...items[i][2].matchAll(/name="check-([^"]+)" value="([^"]+)" required><span>([^<]+)<\/span>/g)];
   assert.deepEqual(choices.map(m=>m.slice(1)),Object.entries(OPTIONS).map(([value,label])=>[key,value,label]));
  }
+});
+test('separa o link compartilhado dos convites antigos',()=>{
+ const value='b'.repeat(48);
+ assert.equal(sharedToken('#link='+value),value);
+ assert.equal(sharedToken('#convite='+value),null);
+ assert.equal(inviteToken('#link='+value),null);
+ assert.equal(sharedToken('#link='+value+'f'),null);
 });
