@@ -1,0 +1,7 @@
+.dialog.lib-file-dialog{max-width:960px;max-height:calc(100dvh - 24px);overflow:auto}
+.lib-file-dialog .dialog-head>div{min-width:0;overflow-wrap:anywhere}
+.lib-file-content{min-height:80px;color:var(--text)}
+.lib-file-content>p{margin:0 0 12px;color:var(--text2)}
+.lib-file-frame{width:100%;height:min(64dvh,640px);display:block;border:1px solid var(--border);border-radius:8px;background:var(--bg)}
+.lib-file-image{display:block;max-width:100%;max-height:65dvh;object-fit:contain;margin:auto}
+.lib-file-text{max-height:62dvh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--border);padding:12px;border-radius:8px;color:var(--text)}
