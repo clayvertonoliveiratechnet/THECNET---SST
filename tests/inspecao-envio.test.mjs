@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {CHECKS,OPTIONS} from '../public/inspecao-campo/inspection.js';
 import {inviteToken,buildFieldRecord,makeSubmission} from '../public/inspecao-campo/envio.js';
 const checks={epi:'C',epc:'C',ferramentas:'C',veiculo:'C',altura:'C',eletrica:'C',local:'C',orientacao:'C'};
 test('link usa token completo no fragmento, nunca na consulta',()=>{
@@ -39,4 +40,14 @@ test('página de campo oferece protocolo e PDF somente após confirmar',()=>{
  assert.match(html,/Enviar inspeção/);
  assert.match(html,/id="download-receipt"/);
  assert.match(html,/connect-src https:\/\/firestore.googleapis.com/);
+});
+test('perguntas e alternativas ficam no HTML e coincidem com o modelo do PDF',()=>{
+ const html=readFileSync(new URL('../public/inspecao-campo/index.html',import.meta.url),'utf8');
+ assert.match(html,/<fieldset id="checklist"[^>]*disabled>/);
+ const items=[...html.matchAll(/<fieldset class="item"><legend>([^<]+)<\/legend><div class="choices">([\s\S]*?)<\/div><\/fieldset>/g)];
+ assert.deepEqual(items.map(item=>item[1]),CHECKS.map(([,label])=>label));
+ for(const [i,[key]] of CHECKS.entries()){
+  const choices=[...items[i][2].matchAll(/name="check-([^"]+)" value="([^"]+)" required><span>([^<]+)<\/span>/g)];
+  assert.deepEqual(choices.map(m=>m.slice(1)),Object.entries(OPTIONS).map(([value,label])=>[key,value,label]));
+ }
 });

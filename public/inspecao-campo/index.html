@@ -6,16 +6,16 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' data:; connect-src https://firestore.googleapis.com; form-action 'none'; object-src 'none'; base-uri 'none'">
 <meta name="theme-color" content="#951827">
 <title>Inspeção de campo | TechNET SST</title>
-<link rel="stylesheet" href="./style.css">
-<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-envio"></script>
+<link rel="stylesheet" href="./style.css?v=20261203-checklist">
+<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-checklist"></script>
 </head>
 <body>
 <header class="brand"><div class="shell"><img src="../brand/logo-horizontal.svg" width="131" height="38" alt="TechNET"><span>Segurança do Trabalho</span></div></header>
 <main class="shell">
 <section class="hero"><p>TECHNET SST <span>•</span> FORMULÁRIO DE CAMPO</p><h1>Inspeção de campo</h1><div>Identifique a atividade, preencha o checklist e assine na tela para enviar a inspeção ao SST.</div></section>
 <div class="strip"><strong>Sem cadastro</strong><span>O link é individual. Ao enviar, a inspeção entra no SST e você recebe um protocolo.</span></div>
-<section class="panel" id="gate" aria-live="polite"><h2 id="gate-title">Verificando link…</h2><p id="gate-note">Aguarde um instante.</p><button type="button" class="muted" id="gate-retry" hidden>Tentar novamente</button></section>
-<form id="inspection" method="dialog" hidden>
+<section class="panel" id="gate" aria-live="polite"><h2 id="gate-title">Checklist de inspeção</h2><p id="gate-note">Para responder, use um link individual do SST.</p><button type="button" class="muted" id="gate-retry" hidden>Tentar novamente</button></section>
+<form id="inspection" method="dialog" data-access="preview">
  <section class="panel" aria-labelledby="id-title">
   <h2 id="id-title"><span class="step">1</span> Identificação</h2>
   <div class="fields">
@@ -28,10 +28,51 @@
    <label>Atividade <span aria-hidden="true">*</span><select name="atividade" required><option value="">Selecione</option><option>Instalação</option><option>Manutenção</option><option>Construção / MDU</option><option>Vistoria</option><option>Outra</option></select></label>
   </div>
  </section>
- <section class="panel" aria-labelledby="checks-title">
+ <section class="panel" aria-labelledby="checks-title" id="checklist-panel">
   <div class="row"><h2 id="checks-title"><span class="step">2</span> Checklist</h2><span id="progress" class="progress" aria-live="polite">0 de 8 respondidos</span></div>
-  <p>Marque uma opção por item. Use “Não se aplica” apenas quando o item não fizer parte da atividade.</p>
-  <div id="checklist"></div>
+  <p id="checklist-preview">Prévia do checklist. Para marcar respostas e enviar a inspeção, abra o link individual gerado no SST.</p><p id="checklist-instructions" hidden>Marque uma opção por item. Use “Não se aplica” apenas quando o item não fizer parte da atividade.</p>
+  <fieldset id="checklist" aria-label="Itens do checklist" disabled>
+   <fieldset class="item"><legend>EPIs em uso e em boas condições</legend><div class="choices">
+    <label><input type="radio" name="check-epi" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-epi" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-epi" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Proteção coletiva e sinalização do local</legend><div class="choices">
+    <label><input type="radio" name="check-epc" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-epc" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-epc" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Ferramentas e equipamentos em condições de uso</legend><div class="choices">
+    <label><input type="radio" name="check-ferramentas" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-ferramentas" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-ferramentas" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Veículo e acondicionamento dos materiais</legend><div class="choices">
+    <label><input type="radio" name="check-veiculo" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-veiculo" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-veiculo" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Acesso e proteção para trabalho em altura</legend><div class="choices">
+    <label><input type="radio" name="check-altura" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-altura" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-altura" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Controle de riscos elétricos e proximidades</legend><div class="choices">
+    <label><input type="radio" name="check-eletrica" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-eletrica" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-eletrica" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Organização e isolamento da área de trabalho</legend><div class="choices">
+    <label><input type="radio" name="check-local" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-local" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-local" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+   <fieldset class="item"><legend>Equipe orientada sobre os riscos da atividade</legend><div class="choices">
+    <label><input type="radio" name="check-orientacao" value="C" required><span>Conforme</span></label>
+    <label><input type="radio" name="check-orientacao" value="NC" required><span>Não conforme</span></label>
+    <label><input type="radio" name="check-orientacao" value="NA" required><span>Não se aplica</span></label>
+   </div></fieldset>
+  </fieldset>
  </section>
  <section class="panel" aria-labelledby="notes-title">
   <h2 id="notes-title"><span class="step">3</span> Pendências e observações</h2>

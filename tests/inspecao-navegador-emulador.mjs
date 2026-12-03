@@ -37,8 +37,16 @@ try{
  page.on('pageerror',e=>console.log(e.message));
  const url='http://127.0.0.1:'+srv.address().port+'/inspecao-campo/index.html#convite='+token;
  const downloads=[];page.on('download',d=>downloads.push(d));
+ const direct=url.split('#')[0];
+ await page.goto(direct);
+ await page.getByRole('heading',{name:'É preciso um link de inspeção'}).waitFor();
+ assert.equal(await page.locator('#checklist .item:visible').count(),8,'O link direto mostra a prévia do checklist');
+ assert.equal(await page.locator('#checklist input').first().isDisabled(),true,'Prévia não permite responder sem convite');
+ assert.equal(await page.locator('#finish').isVisible(),false);
  await page.goto(url);
  await page.locator('#finish:enabled').waitFor({timeout:20000});
+ assert.equal(await page.locator('#checklist .item:visible').count(),8,'Convite aberto na mesma aba mostra o checklist');
+ assert.equal(await page.locator('#checklist input').first().isEnabled(),true);
  for(const [key,v] of Object.entries({unidade:'Natal',local:'Local fictício navegador',responsavel:'Teste local'}))await page.locator('input[name='+key+']:not([type=radio])').fill(v);
  await page.locator('[name=atividade]').selectOption('Vistoria');
  for(const check of await page.locator('#checklist input[value=C]').all())await check.check();

@@ -1,20 +1,11 @@
 import {inviteToken,makeSubmission} from './envio.js?v=20261203';
 import {readInvite,prepareAttempt,registerInspection} from './registro.js?v=20261203';
-import {CHECKS,OPTIONS,hasIssue,validateInspection,makePdf} from './inspection.js?v=20261203';
+import {CHECKS,hasIssue,validateInspection,makePdf} from './inspection.js?v=20261203';
 const $=s=>document.querySelector(s), form=$('#inspection'),canvas=$('#signature'),ctx=canvas.getContext('2d'),feedback=$('#feedback'), finish=$('#finish');
 const date=new Date();
 form.elements.data.value=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 function node(tag,text,cls){
  const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;
-}
-for(const [key,question] of CHECKS){
- const set=node('fieldset',undefined,'item'), choices=node('div',undefined,'choices');
- set.append(node('legend',question));
- for(const [value,label] of Object.entries(OPTIONS)){
-   const control=node('input');control.type='radio';control.name="check-"+key;control.value=value;control.required=true;
-   const wrap=node('label');wrap.append(control,node('span',label));choices.append(wrap);
- }
- set.append(choices);$('#checklist').append(set);
 }
 const getChecks=()=>Object.fromEntries(CHECKS.map(([key])=>[key,form.elements["check-"+key].value]));
 function sync(){
@@ -47,7 +38,7 @@ const token=inviteToken(location.hash);
 let frozenRow=null, attempt=null, ready=false;
 function showGate(title,note,retry=false){
  $('#gate-title').textContent=title;$('#gate-note').textContent=note;$('#gate-retry').hidden=!retry;
- $('#gate').hidden=false;form.hidden=true;ready=false;
+ $('#gate').hidden=false;form.hidden=false;form.dataset.access='preview';$('#checklist').disabled=true;$('#checklist-instructions').hidden=true;ready=false;
 }
 function showReceipt({code,time},row=null){
  ready=false;form.hidden=true;$('#gate').hidden=true;
@@ -80,7 +71,7 @@ async function loadInvite(){
   const invite=await readInvite(token);
   if(invite.state==='used')return showReceipt(invite);
   if(invite.state!=='ready')return showInvalid(invite.state);
-  $('#gate').hidden=true;form.hidden=false;ready=true;finish.disabled=false;
+  $('#gate').hidden=true;form.hidden=false;form.dataset.access='ready';$('#checklist').disabled=false;$('#checklist-instructions').hidden=false;ready=true;finish.disabled=false;
  }catch{showGate('Não foi possível verificar o link','Confira sua conexão e tente novamente.',true);}
 }
 const submit=makeSubmission(row=>registerInspection(token,row,attempt));
@@ -110,4 +101,5 @@ async function complete(){
 }
 form.addEventListener('submit',event=>{event.preventDefault();complete();});
 $('#gate-retry').onclick=loadInvite;
+window.addEventListener('hashchange',()=>location.reload());
 loadInvite();
