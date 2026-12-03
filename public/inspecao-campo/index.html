@@ -7,14 +7,14 @@
 <meta name="theme-color" content="#951827">
 <title>Inspeção de campo | TechNET SST</title>
 <link rel="stylesheet" href="./style.css?v=20261203-checklist">
-<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-checklist"></script>
+<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-compartilhado"></script>
 </head>
 <body>
 <header class="brand"><div class="shell"><img src="../brand/logo-horizontal.svg" width="131" height="38" alt="TechNET"><span>Segurança do Trabalho</span></div></header>
 <main class="shell">
 <section class="hero"><p>TECHNET SST <span>•</span> FORMULÁRIO DE CAMPO</p><h1>Inspeção de campo</h1><div>Identifique a atividade, preencha o checklist e assine na tela para enviar a inspeção ao SST.</div></section>
-<div class="strip"><strong>Sem cadastro</strong><span>O link é individual. Ao enviar, a inspeção entra no SST e você recebe um protocolo.</span></div>
-<section class="panel" id="gate" aria-live="polite"><h2 id="gate-title">Checklist de inspeção</h2><p id="gate-note">Para responder, use um link individual do SST.</p><button type="button" class="muted" id="gate-retry" hidden>Tentar novamente</button></section>
+<div class="strip"><strong>Sem cadastro</strong><span>A equipe pode usar o mesmo link. Cada envio gera um protocolo próprio no SST.</span></div>
+<section class="panel" id="gate" aria-live="polite"><h2 id="gate-title">Checklist de inspeção</h2><p id="gate-note">Para responder, abra o link compartilhado pelo SST.</p><button type="button" class="muted" id="gate-retry" hidden>Tentar novamente</button></section>
 <form id="inspection" method="dialog" data-access="preview">
  <section class="panel" aria-labelledby="id-title">
   <h2 id="id-title"><span class="step">1</span> Identificação</h2>
@@ -30,7 +30,7 @@
  </section>
  <section class="panel" aria-labelledby="checks-title" id="checklist-panel">
   <div class="row"><h2 id="checks-title"><span class="step">2</span> Checklist</h2><span id="progress" class="progress" aria-live="polite">0 de 8 respondidos</span></div>
-  <p id="checklist-preview">Prévia do checklist. Para marcar respostas e enviar a inspeção, abra o link individual gerado no SST.</p><p id="checklist-instructions" hidden>Marque uma opção por item. Use “Não se aplica” apenas quando o item não fizer parte da atividade.</p>
+  <p id="checklist-preview">Prévia do checklist. Para marcar respostas e enviar a inspeção, abra o link compartilhado pelo SST.</p><p id="checklist-instructions" hidden>Marque uma opção por item. Use “Não se aplica” apenas quando o item não fizer parte da atividade.</p>
   <fieldset id="checklist" aria-label="Itens do checklist" disabled>
    <fieldset class="item"><legend>EPIs em uso e em boas condições</legend><div class="choices">
     <label><input type="radio" name="check-epi" value="C" required><span>Conforme</span></label>
@@ -94,6 +94,7 @@
  <p>O registro já está disponível na aba Inspeções do SST. Você pode fechar esta página.</p>
  <p>Protocolo: <strong id="receipt-code"></strong></p>
  <button type="button" id="download-receipt" class="muted" hidden>Baixar comprovante em PDF</button>
+ <button type="button" id="another-inspection" class="muted" hidden>Nova inspeção</button>
  <p id="receipt-info" role="status"></p>
 </section>
 <noscript><p>Ative o JavaScript para preencher e enviar a inspeção.</p></noscript>

@@ -40,7 +40,7 @@ try{
  await assertFails(commit(publicDb,token(1),{},'SST-DEF456ABC123'));
  await assertFails(getDoc(row(publicDb,token(1))));
  await assertFails(getDocs(collection(publicDb,'inspecoes')));
- await assertFails(deleteDoc(row(manager,token(1))));
+ await assertFails(deleteDoc(row(publicDb,token(1))));
  await assertFails(updateDoc(row(manager,token(1)),{responsavel:'alterado'}));
  const records=await assertSucceeds(getDocs(collection(manager,'inspecoes')));
  assert.equal(records.size,1);
@@ -54,5 +54,45 @@ try{
  await assertSucceeds(setDoc(invite(manager,token(4)),fresh()));
  const races=await Promise.allSettled([commit(publicDb,token(4)),commit(publicDb,token(4),{},'SST-678ABCDEF123')]);
  assert.equal(races.filter(r=>r.status==='fulfilled').length,1);
+ const shared='b'.repeat(48), rotated='c'.repeat(48);
+ const config=db=>doc(db,'inspecaoCampoConfig','ativo');
+ const link=(db,id)=>doc(db,'inspecaoCampoLinks',id);
+ const receipt=(db,id)=>doc(db,'inspecaoCampoRecibos',id);
+ const enable=(db,t)=>{
+  const b=writeBatch(db);b.set(config(db),{token:t,atualizadoEm:serverTimestamp()});b.set(link(db,t),{criadoEm:serverTimestamp()});return b.commit();
+ };
+ const send=(db,id,t,codeval)=>{
+  const b=writeBatch(db);
+  b.set(receipt(db,id),proof(codeval));
+  b.set(row(db,id),{...buildFieldRecord(example,codeval,serverTimestamp()),linkCampo:t});
+  return b.commit();
+ };
+ await assertFails(enable(publicDb,shared));
+ await assertSucceeds(enable(manager,shared));
+ await assertSucceeds(getDoc(link(publicDb,shared)));
+ await assertFails(getDoc(config(publicDb)));
+ await assertFails(getDocs(collection(publicDb,'inspecaoCampoLinks')));
+ await assertFails(send(publicDb,token(10),rotated,code));
+ await assertFails(setDoc(row(publicDb,token(10)),{...buildFieldRecord(example,code,serverTimestamp()),linkCampo:shared}));
+ await assertFails(setDoc(receipt(publicDb,token(10)),proof(code)));
+ await assertSucceeds(send(publicDb,token(10),shared,code));
+ await assertSucceeds(send(publicDb,token(11),shared,'SST-XYZ123ABC789'.replace('XYZ','ABC')));
+ await assertFails(send(publicDb,token(10),shared,code));
+ const r=(await assertSucceeds(getDoc(receipt(publicDb,token(10))))).data();
+ assert.deepEqual(Object.keys(r).sort(),['enviadoEm','protocolo']);
+ await assertFails(getDocs(collection(publicDb,'inspecaoCampoRecibos')));
+ await assertFails(deleteDoc(row(publicDb,token(10))));
+ const reader=env.authenticatedContext('reader',{email:'reader@example.com',email_verified:true}).firestore();
+ await env.withSecurityRulesDisabled(async ctx=>setDoc(doc(ctx.firestore(),'usuarios','reader'),{ativo:true,perfil:'leitura'}));
+ await assertSucceeds(getDoc(row(reader,token(10))));
+ await assertFails(deleteDoc(row(reader,token(10))));
+ await assertSucceeds(deleteDoc(row(manager,token(10))));
+ assert.equal((await getDoc(row(manager,token(10)))).exists(),false);
+ await assertFails(send(publicDb,token(10),shared,code));
+ await assertSucceeds(enable(manager,rotated));
+ await assertFails(getDoc(link(publicDb,shared)));
+ await assertFails(send(publicDb,token(12),shared,code));
+ await assertSucceeds(send(publicDb,token(12),rotated,code));
+ console.log('PASS: link compartilhado aceita inspeções distintas, rotação bloqueia o link antigo e só gestor exclui.');
  console.log('PASS: gestor gera link, envio anônimo atômico, dados privados, sem duplicata, expiração, integridade e registro manual preservado.');
 }finally{await env.cleanup();}
