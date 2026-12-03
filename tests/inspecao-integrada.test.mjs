@@ -11,6 +11,7 @@ test('Inspeções oferece o formulário interno, sem alterá-lo para os demais m
   button:(label)=>label+':',renderModuleImporterButton:()=>'',renderSpreadsheetButton:()=>'',renderAccidentImportButton:()=>'',canWrite:()=>true,ico:()=>'',role:'admin',
   banner:()=>'',count:()=>0,escape:s=>s,search:'',statusFilter:'',display:{inspecoes:[],incidentes:[]},rows:()=>'',canReadDetails:()=>false
  });
+ assert.match(view('inspecoes'),/Ver checklist/);
  assert.match(view('inspecoes'),/Gerar link de inspeção/);
  assert.doesNotMatch(view('incidentes'),/Gerar link de inspeção/);
 });
