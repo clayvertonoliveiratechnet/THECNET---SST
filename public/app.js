@@ -16,7 +16,7 @@ import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,rende
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";
 
 import {firebaseConfig as config} from "./firebase-config.js?v=20261203";
-import {openFieldInvite,openFieldDetails} from "./inspecoes-campo.js?v=20261203-compartilhado";
+import {openFieldInvite,openFieldDetails} from "./inspecoes-campo.js?v=20261203-tipos";
 const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();
 provider.setCustomParameters({prompt:"select_account"});
 const OWNER="clayvertonoliveira@gmail.com";

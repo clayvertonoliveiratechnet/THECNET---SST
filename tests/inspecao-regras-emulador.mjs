@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join} from 'node:path';
+import {inspectionChecks} from '../public/inspecao-campo/inspection.js';
 import {buildFieldRecord} from '../public/inspecao-campo/envio.js';
 
 const require=process.env.SST_TEST_DEPS
@@ -61,10 +62,10 @@ try{
  const enable=(db,t)=>{
   const b=writeBatch(db);b.set(config(db),{token:t,atualizadoEm:serverTimestamp()});b.set(link(db,t),{criadoEm:serverTimestamp()});return b.commit();
  };
- const send=(db,id,t,codeval)=>{
+ const send=(db,id,t,codeval,extra={})=>{
   const b=writeBatch(db);
   b.set(receipt(db,id),proof(codeval));
-  b.set(row(db,id),{...buildFieldRecord(example,codeval,serverTimestamp()),linkCampo:t});
+  b.set(row(db,id),{...buildFieldRecord(example,codeval,serverTimestamp()),...extra,linkCampo:t});
   return b.commit();
  };
  await assertFails(enable(publicDb,shared));
@@ -93,6 +94,19 @@ try{
  await assertFails(getDoc(link(publicDb,shared)));
  await assertFails(send(publicDb,token(12),shared,code));
  await assertSucceeds(send(publicDb,token(12),rotated,code));
+ const ladderChecks=Object.fromEntries(inspectionChecks('Escada').map(([k])=>[k,'C']));
+ const ladderInput={...example,tipo:'Escada',checks:ladderChecks,equipamento:{comprimento:'9 m',serie:'MODELO-TESTE',necessitaManutencao:'Não',classificacao:'Encaminhar para avaliação técnica'},evidencias:{e01:'Conferido em teste'}};
+ const ladderRecord=()=>buildFieldRecord(ladderInput,code,serverTimestamp());
+ await assertFails(send(publicDb,token(20),rotated,code,{...ladderRecord(),checks:example.checks}));
+ await assertFails(send(publicDb,token(20),rotated,code,{...ladderRecord(),evidencias:JSON.stringify({epi:'Campo não pertence à escada'})}));
+ await assertFails(send(publicDb,token(20),rotated,code,{...ladderRecord(),equipamento:{...ladderInput.equipamento,serie:''}}));
+ await assertFails(send(publicDb,token(20),rotated,code,{...ladderRecord(),checks:'N'+'C'.repeat(32),status:'Não conforme'}));
+ await assertSucceeds(send(publicDb,token(20),rotated,code,ladderRecord()));
+ const savedLadder=(await getDoc(row(manager,token(20)))).data();
+ assert.equal(savedLadder.tipo,'Escada');
+ assert.equal(savedLadder.checks.length,33);
+ assert.equal(savedLadder.status,'Pendente');
+ console.log('PASS: regras validam os checklists diferentes e não liberam escada com não conformidade crítica.');
  console.log('PASS: link compartilhado aceita inspeções distintas, rotação bloqueia o link antigo e só gestor exclui.');
  console.log('PASS: gestor gera link, envio anônimo atômico, dados privados, sem duplicata, expiração, integridade e registro manual preservado.');
 }finally{await env.cleanup();}

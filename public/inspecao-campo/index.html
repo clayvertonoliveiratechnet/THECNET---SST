@@ -6,8 +6,8 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' data:; connect-src https://firestore.googleapis.com; form-action 'none'; object-src 'none'; base-uri 'none'">
 <meta name="theme-color" content="#951827">
 <title>Inspeção de campo | TechNET SST</title>
-<link rel="stylesheet" href="./style.css?v=20261203-checklist">
-<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-compartilhado"></script>
+<link rel="stylesheet" href="./style.css?v=20261203-tipos">
+<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-tipos"></script>
 </head>
 <body>
 <header class="brand"><div class="shell"><img src="../brand/logo-horizontal.svg" width="131" height="38" alt="TechNET"><span>Segurança do Trabalho</span></div></header>
@@ -16,8 +16,13 @@
 <div class="strip"><strong>Sem cadastro</strong><span>A equipe pode usar o mesmo link. Cada envio gera um protocolo próprio no SST.</span></div>
 <section class="panel" id="gate" aria-live="polite"><h2 id="gate-title">Checklist de inspeção</h2><p id="gate-note">Para responder, abra o link compartilhado pelo SST.</p><button type="button" class="muted" id="gate-retry" hidden>Tentar novamente</button></section>
 <form id="inspection" method="dialog" data-access="preview">
+ <section class="panel" id="inspection-type-panel">
+  <h2><span class="step">1</span> Tipo de inspeção</h2>
+  <label>Qual inspeção você vai realizar?<select name="tipoInspecao" required><option value="">Selecione o tipo</option><option value="Campo">Campo (geral)</option><option value="Escada">Escada extensiva (6 m ou 9 m)</option></select></label>
+  <p>As perguntas mudam conforme o tipo selecionado.</p>
+ </section>
  <section class="panel" aria-labelledby="id-title">
-  <h2 id="id-title"><span class="step">1</span> Identificação</h2>
+  <h2 id="id-title"><span class="step">2</span> Identificação</h2>
   <div class="fields">
    <label>Data da inspeção <span aria-hidden="true">*</span><input type="date" name="data" required></label>
    <label>Unidade ou cidade <span aria-hidden="true">*</span><input name="unidade" placeholder="Ex.: Natal/RN" maxlength="100" required></label>
@@ -28,8 +33,21 @@
    <label>Atividade <span aria-hidden="true">*</span><select name="atividade" required><option value="">Selecione</option><option>Instalação</option><option>Manutenção</option><option>Construção / MDU</option><option>Vistoria</option><option>Outra</option></select></label>
   </div>
  </section>
+ <section class="panel ladder-only" hidden>
+  <h2>Identificação da escada</h2>
+  <p>Escada extensiva de fibra de vidro. Informe o número de série ou o tombamento.</p>
+  <fieldset class="fields ladder-fields" disabled>
+   <label>Comprimento nominal<select name="eq-comprimento" required><option value="">Selecione</option><option>6 m</option><option>9 m</option></select></label>
+   <label>Fabricante<input name="eq-fabricante" type="text" maxlength="100"></label>
+   <label>Modelo<input name="eq-modelo" type="text" maxlength="100"></label>
+   <label>Nº de série<input name="eq-serie" type="text" maxlength="100"></label>
+   <label>Nº de tombamento<input name="eq-tombamento" type="text" maxlength="100"></label>
+   <label>Nº do checklist<input name="eq-numeroChecklist" type="text" maxlength="80"></label>
+   <label>Último checklist / referência<input name="eq-ultimoChecklist" type="text" maxlength="80"></label>
+  </fieldset>
+ </section>
  <section class="panel" aria-labelledby="checks-title" id="checklist-panel">
-  <div class="row"><h2 id="checks-title"><span class="step">2</span> Checklist</h2><span id="progress" class="progress" aria-live="polite">0 de 8 respondidos</span></div>
+  <div class="row"><h2 id="checks-title"><span class="step">3</span> Checklist</h2><span id="progress" class="progress" aria-live="polite">0 de 8 respondidos</span></div>
   <p id="checklist-preview">Prévia do checklist. Para marcar respostas e enviar a inspeção, abra o link compartilhado pelo SST.</p><p id="checklist-instructions" hidden>Marque uma opção por item. Use “Não se aplica” apenas quando o item não fizer parte da atividade.</p>
   <fieldset id="checklist" aria-label="Itens do checklist" disabled>
    <fieldset class="item"><legend>EPIs em uso e em boas condições</legend><div class="choices">
@@ -73,14 +91,208 @@
     <label><input type="radio" name="check-orientacao" value="NA" required><span>Não se aplica</span></label>
    </div></fieldset>
   </fieldset>
+  <fieldset id="ladder-checklist" aria-label="Itens da escada" hidden disabled>
+   <section class="ladder-group"><h3>ESTRUTURA E MONTANTES</h3>
+    <fieldset class="item ladder-item"><legend>1. Montantes sem trincas ou rachaduras</legend><div class="choices">
+     <label><input type="radio" name="check-e01" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e01" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e01" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e01" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>2. Fibra de vidro sem delaminação ou descolamento</legend><div class="choices">
+     <label><input type="radio" name="check-e02" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e02" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e02" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e02" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>3. Ausência de deformações estruturais</legend><div class="choices">
+     <label><input type="radio" name="check-e03" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e03" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e03" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e03" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>4. Ausência de cortes, perfurações ou desgaste excessivo</legend><div class="choices">
+     <label><input type="radio" name="check-e04" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e04" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e04" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e04" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>5. Ausência de reparos improvisados</legend><div class="choices">
+     <label><input type="radio" name="check-e05" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e05" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e05" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e05" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>6. Montantes alinhados e sem torções</legend><div class="choices">
+     <label><input type="radio" name="check-e06" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e06" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e06" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e06" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>7. Ausência de partes cortantes ou rebarbas</legend><div class="choices">
+     <label><input type="radio" name="check-e07" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e07" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e07" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e07" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+   </section>
+   <section class="ladder-group"><h3>DEGRAUS E FIXAÇÕES</h3>
+    <fieldset class="item ladder-item"><legend>8. Todos os degraus estão presentes</legend><div class="choices">
+     <label><input type="radio" name="check-e08" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e08" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e08" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e08" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>9. Degraus sem trincas ou deformações</legend><div class="choices">
+     <label><input type="radio" name="check-e09" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e09" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e09" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e09" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>10. Degraus firmemente fixados aos montantes</legend><div class="choices">
+     <label><input type="radio" name="check-e10" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e10" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e10" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e10" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>11. Superfície antiderrapante em boas condições</legend><div class="choices">
+     <label><input type="radio" name="check-e11" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e11" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e11" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e11" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>12. Espaçamento uniforme entre degraus</legend><div class="choices">
+     <label><input type="radio" name="check-e12" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e12" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e12" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e12" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>13. Ausência de corrosão ou folgas nas fixações metálicas</legend><div class="choices">
+     <label><input type="radio" name="check-e13" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e13" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e13" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e13" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+   </section>
+   <section class="ladder-group"><h3>SISTEMA DE EXTENSÃO E TRAVAMENTO</h3>
+    <fieldset class="item ladder-item"><legend>14. Sistema de extensão funcionando corretamente</legend><div class="choices">
+     <label><input type="radio" name="check-e14" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e14" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e14" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e14" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>15. Catracas sem deformações ou danos</legend><div class="choices">
+     <label><input type="radio" name="check-e15" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e15" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e15" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e15" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>16. Ganchos de travamento em boas condições</legend><div class="choices">
+     <label><input type="radio" name="check-e16" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e16" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e16" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e16" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>17. Travas engatam corretamente nos degraus</legend><div class="choices">
+     <label><input type="radio" name="check-e17" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e17" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e17" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e17" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>18. Guias de deslizamento sem danos ou folgas excessivas</legend><div class="choices">
+     <label><input type="radio" name="check-e18" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e18" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e18" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e18" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>19. Limitador de curso instalado e funcionando</legend><div class="choices">
+     <label><input type="radio" name="check-e19" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e19" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e19" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e19" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>20. Corda de extensão sem desgaste ou rompimentos, quando existente</legend><div class="choices">
+     <label><input type="radio" name="check-e20" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e20" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e20" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e20" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>21. Roldanas funcionando corretamente, quando existentes</legend><div class="choices">
+     <label><input type="radio" name="check-e21" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e21" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e21" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e21" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>22. Sobreposição dos lances atende ao projeto e fabricante</legend><div class="choices">
+     <label><input type="radio" name="check-e22" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e22" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e22" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e22" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+   </section>
+   <section class="ladder-group"><h3>SAPATAS E ESTABILIDADE</h3>
+    <fieldset class="item ladder-item"><legend>23. Todas as sapatas estão presentes</legend><div class="choices">
+     <label><input type="radio" name="check-e23" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e23" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e23" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e23" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>24. Sapatas antiderrapantes sem desgaste excessivo</legend><div class="choices">
+     <label><input type="radio" name="check-e24" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e24" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e24" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e24" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>25. Sapatas firmemente fixadas</legend><div class="choices">
+     <label><input type="radio" name="check-e25" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e25" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e25" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e25" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>26. Apoios sem deformações ou folgas</legend><div class="choices">
+     <label><input type="radio" name="check-e26" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e26" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e26" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e26" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>27. Condições de estabilidade estrutural</legend><div class="choices">
+     <label><input type="radio" name="check-e27" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e27" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e27" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e27" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+   </section>
+   <section class="ladder-group"><h3>IDENTIFICAÇÃO E SINALIZAÇÃO</h3>
+    <fieldset class="item ladder-item"><legend>28. Identificação do fabricante legível</legend><div class="choices">
+     <label><input type="radio" name="check-e28" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e28" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e28" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e28" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>29. Número de série ou identificação de fabricação disponível</legend><div class="choices">
+     <label><input type="radio" name="check-e29" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e29" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e29" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e29" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>30. Capacidade máxima de carga identificada</legend><div class="choices">
+     <label><input type="radio" name="check-e30" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e30" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e30" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e30" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>31. Peso da escada identificado, conforme requisito aplicável</legend><div class="choices">
+     <label><input type="radio" name="check-e31" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e31" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e31" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e31" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>32. Indicação de isolamento elétrico, quando aplicável</legend><div class="choices">
+     <label><input type="radio" name="check-e32" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e32" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e32" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e32" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+    <fieldset class="item ladder-item"><legend>33. Identificação patrimonial da empresa disponível</legend><div class="choices">
+     <label><input type="radio" name="check-e33" value="C" required><span>Conforme</span></label>
+     <label><input type="radio" name="check-e33" value="NC" required><span>Não conforme</span></label>
+     <label><input type="radio" name="check-e33" value="NA" required><span>Não se aplica</span></label>
+    </div><label class="ladder-evidence">Observação / evidência (opcional)<input name="evidence-e33" maxlength="240" placeholder="Ex.: descrição ou referência da foto"></label></fieldset>
+   </section>
+  </fieldset>
+ </section>
+ <section class="panel ladder-only" hidden>
+  <h2>Histórico de manutenção e resultado</h2>
+  <fieldset class="fields ladder-fields" disabled>
+   <label>Já foi encaminhada para manutenção?<select name="eq-encaminhada"><option value="">Selecione</option><option>Sim</option><option>Não</option><option>Não informado</option></select></label>
+   <label>Foi refibrada?<select name="eq-refibrada"><option value="">Selecione</option><option>Sim</option><option>Não</option><option>Não informado</option></select></label>
+   <label>Quantidade de refibragens<input name="eq-quantidadeRefibragens" type="number" min="0" max="9999" step="1" inputmode="numeric"></label>
+   <label>Data da última manutenção<input name="eq-dataManutencao" type="date" maxlength="10"></label>
+   <label>Empresa responsável pela manutenção<input name="eq-empresaManutencao" type="text" maxlength="120"></label>
+   <label>Classificação final<select name="eq-classificacao"><option value="">A definir (sem liberação automática)</option><option>Aprovada – liberada</option><option>Reprovada – retirada de uso</option><option>Encaminhar para avaliação técnica</option></select></label>
+   <label>Necessita manutenção?<select name="eq-necessitaManutencao" required><option value="">Selecione</option><option>Sim</option><option>Não</option></select></label>
+   <label>Responsável pela equipe<input name="eq-responsavelEquipe" type="text" maxlength="120"></label>
+   <label>Responsável pela manutenção<input name="eq-responsavelManutencao" type="text" maxlength="120"></label>
+  </fieldset>
+  <p id="ladder-critical" role="status" hidden>Foi indicada uma não conformidade crítica. Retire a escada de uso e encaminhe para avaliação competente.</p>
+  <p id="ladder-nine" hidden>O comprimento de 9 m exige verificação das condições de aplicação. O formulário não libera a escada automaticamente.</p>
+  <p>A inspeção visual e funcional não substitui avaliação técnica, manual do fabricante ou liberação formal.</p>
  </section>
  <section class="panel" aria-labelledby="notes-title">
-  <h2 id="notes-title"><span class="step">3</span> Pendências e observações</h2>
+  <h2 id="notes-title"><span class="step">4</span> Pendências e observações</h2>
   <label>Observações e ação corretiva<textarea name="observacoes" rows="4" maxlength="1400" placeholder="Descreva a pendência, a ação a tomar e o responsável, quando aplicável."></textarea></label>
   <p id="notes-hint" class="hint">Obrigatório se houver algum item não conforme.</p>
  </section>
  <section class="panel" aria-labelledby="sign-title">
-  <h2 id="sign-title"><span class="step">4</span> Assinatura</h2>
+  <h2 id="sign-title"><span class="step">5</span> Assinatura</h2>
   <p>Assine com o dedo, caneta ou mouse. A assinatura será registrada no SST e incluída no comprovante.</p>
   <div class="pad"><canvas id="signature" width="800" height="290" aria-label="Área para desenhar sua assinatura"></canvas></div>
   <div class="row signature-actions"><button type="button" id="clear" class="muted">Limpar assinatura</button><span id="sign-status" class="hint" aria-live="polite">Ainda não assinada</span></div>

@@ -1,20 +1,38 @@
-import {inviteToken,sharedToken,makeSubmission} from './envio.js?v=20261203-compartilhado';
-import {readInvite,prepareAttempt,registerInspection,readSharedLink,prepareSharedAttempt,registerSharedInspection} from './registro.js?v=20261203-compartilhado';
-import {CHECKS,hasIssue,validateInspection,makePdf} from './inspection.js?v=20261203';
+import {inviteToken,sharedToken,makeSubmission} from './envio.js?v=20261203-tipos';
+import {readInvite,prepareAttempt,registerInspection,readSharedLink,prepareSharedAttempt,registerSharedInspection} from './registro.js?v=20261203-tipos';
+import {EQUIPMENT_FIELDS,LADDER_CLASSES,inspectionChecks,hasIssue,criticalLadder,validateInspection,makePdf} from './inspection.js?v=20261203-tipos';
 const $=s=>document.querySelector(s), form=$('#inspection'),canvas=$('#signature'),ctx=canvas.getContext('2d'),feedback=$('#feedback'), finish=$('#finish');
 const date=new Date();
 form.elements.data.value=[date.getFullYear(),String(date.getMonth()+1).padStart(2,'0'),String(date.getDate()).padStart(2,'0')].join('-');
 function node(tag,text,cls){
  const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el;
 }
-const getChecks=()=>Object.fromEntries(CHECKS.map(([key])=>[key,form.elements["check-"+key].value]));
+const selectedType=()=>form.elements.tipoInspecao.value;
+const getChecks=()=>Object.fromEntries(inspectionChecks(selectedType()).map(([key])=>[key,form.elements["check-"+key].value]));
 function sync(){
- const checks=getChecks(),count=Object.values(checks).filter(Boolean).length,nc=hasIssue(checks);
- $('#progress').textContent=count+' de '+CHECKS.length+' respondidos';
+ const tipo=selectedType(), ladder=tipo==='Escada', unlocked=form.dataset.access==='ready';
+ const checks=getChecks(),count=Object.values(checks).filter(Boolean).length,nc=hasIssue(checks,tipo);
+ form.toggleAttribute('data-type-pending',unlocked&&!tipo);
+ $('#checklist').hidden=ladder;$('#checklist').disabled=!unlocked||ladder||!tipo;
+ $('#ladder-checklist').hidden=!ladder;$('#ladder-checklist').disabled=!unlocked||!ladder;
+ for(const section of form.querySelectorAll('.ladder-only')){
+  section.hidden=!ladder;section.querySelector('fieldset').disabled=!unlocked||!ladder;
+ }
+ $('#progress').textContent=count+' de '+inspectionChecks(tipo).length+' respondidos';
  form.elements.observacoes.required=nc;
  $('#notes-hint').textContent=nc?'Descreva a pendência e a ação corretiva antes de concluir.':'Obrigatório se houver algum item não conforme.';
+ const critical=ladder&&criticalLadder(checks);
+ $('#ladder-critical').hidden=!critical;
+ $('#ladder-nine').hidden=!ladder||form.elements['eq-comprimento'].value!=='9 m';
+ if(critical)form.elements['eq-classificacao'].value=LADDER_CLASSES[1];
 }
-form.addEventListener('change',sync);
+form.addEventListener('change',event=>{
+ if(event.target===form.elements.tipoInspecao&&form.dataset.access==='ready'){
+  $('#clear').click();
+  form.elements.observacoes.value='';
+ }
+ sync();
+});
 sync();
 ctx.lineWidth=4;ctx.strokeStyle='#22212a';ctx.lineCap='round';ctx.lineJoin='round';
 let pointer=null,last=null,distance=0,busy=false;
@@ -38,7 +56,7 @@ const reusableToken=sharedToken(location.hash), token=reusableToken||inviteToken
 let frozenRow=null, attempt=null, ready=false;
 function showGate(title,note,retry=false){
  $('#gate-title').textContent=title;$('#gate-note').textContent=note;$('#gate-retry').hidden=!retry;
- $('#gate').hidden=false;form.hidden=false;form.dataset.access='preview';$('#checklist').disabled=true;$('#checklist-instructions').hidden=true;ready=false;
+ $('#gate').hidden=false;form.hidden=false;form.dataset.access='preview';$('#checklist-instructions').hidden=true;ready=false;sync();
 }
 function showReceipt({code,time},row=null){
  ready=false;form.hidden=true;$('#gate').hidden=true;
@@ -72,20 +90,25 @@ async function loadInvite(){
   const invite=await (reusableToken?readSharedLink(token):readInvite(token));
   if(invite.state==='used')return showReceipt(invite);
   if(invite.state!=='ready')return showInvalid(invite.state);
-  $('#gate').hidden=true;form.hidden=false;form.dataset.access='ready';$('#checklist').disabled=false;$('#checklist-instructions').hidden=false;ready=true;finish.disabled=false;
+  $('#gate').hidden=true;form.hidden=false;form.dataset.access='ready';$('#checklist-instructions').hidden=false;ready=true;finish.disabled=false;sync();
  }catch{showGate('Não foi possível verificar o link','Confira sua conexão e tente novamente.',true);}
 }
 const submit=makeSubmission(row=>reusableToken?registerSharedInspection(token,row,attempt):registerInspection(token,row,attempt));
 async function complete(){
- if(!ready||busy)return;
+ if(!ready||busy||!selectedType())return;
  feedback.textContent='';
  if(!frozenRow){
   sync();
   if(!form.reportValidity()){feedback.textContent='Confira os campos obrigatórios.';return;}
   const fields=Object.fromEntries(['data','unidade','local','responsavel','equipe','os','atividade','observacoes'].map(key=>[key,form.elements[key].value.trim()]));
-  const row={...fields,aceite:form.elements.aceite.checked,checks:getChecks(),signature:distance>12?canvas.toDataURL('image/png'):null};
+  const tipo=selectedType(),checks=getChecks();
+  const row={...fields,tipo,aceite:form.elements.aceite.checked,checks,signature:distance>12?canvas.toDataURL('image/png'):null};
+  if(tipo==='Escada'){
+   row.equipamento=Object.fromEntries(EQUIPMENT_FIELDS.map(([key])=>[key,form.elements["eq-"+key].value.trim()]));
+   row.evidencias=Object.fromEntries(Object.keys(checks).map(key=>[key,form.elements["evidence-"+key].value.trim()]).filter(([,note])=>note));
+  }
   const faults=validateInspection(row);
-  if(faults.length){feedback.textContent=faults[0];if(!row.signature)canvas.scrollIntoView({block:'center'});return;}
+  if(faults.length){feedback.textContent=faults[0];if(faults[0].startsWith('Assine'))canvas.scrollIntoView({block:'center'});return;}
   frozenRow=row;attempt=reusableToken?prepareSharedAttempt():prepareAttempt();
   for(const control of form.querySelectorAll('input,select,textarea,#clear'))control.disabled=true;
   canvas.classList.add('locked');

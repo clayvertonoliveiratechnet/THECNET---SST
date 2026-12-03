@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js';
 import {getFirestore,doc,getDoc,writeBatch,serverTimestamp} from 'https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore-lite.js';
 import {firebaseConfig} from '../firebase-config.js?v=20261203';
-import {buildFieldRecord,randomHex,inviteLifetime} from './envio.js?v=20261203';
+import {buildFieldRecord,randomHex,inviteLifetime} from './envio.js?v=20261203-tipos';
 const db=getFirestore(initializeApp(firebaseConfig));
 export const inviteRef=token=>doc(db,'inspecaoCampoConvites',token);
 export async function readInvite(token){
