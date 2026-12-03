@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta name="theme-color" content="#951827">
+<title>Inspeção de campo | TechNET SST</title>
+<link rel="stylesheet" href="./style.css">
+<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203"></script>
+</head>
+<body>
+<header class="brand"><div class="shell"><img src="../brand/logo-horizontal.svg" width="131" height="38" alt="TechNET"><span>Segurança do Trabalho</span></div></header>
+<main class="shell">
+<section class="hero"><p>TECHNET SST <span>•</span> FORMULÁRIO DE CAMPO</p><h1>Inspeção de campo</h1><div>Identifique a atividade, preencha o checklist e assine na tela para baixar o comprovante em PDF.</div></section>
+<div class="strip"><strong>Sem cadastro</strong><span>Os dados ficam no aparelho. Ao concluir, baixe o PDF e entregue ao responsável de SST.</span></div>
+<form id="inspection" method="dialog">
+ <section class="panel" aria-labelledby="id-title">
+  <h2 id="id-title"><span class="step">1</span> Identificação</h2>
+  <div class="fields">
+   <label>Data da inspeção <span aria-hidden="true">*</span><input type="date" name="data" required></label>
+   <label>Unidade ou cidade <span aria-hidden="true">*</span><input name="unidade" placeholder="Ex.: Natal/RN" maxlength="100" required></label>
+   <label class="wide">Local ou frente de trabalho <span aria-hidden="true">*</span><input name="local" placeholder="Ex.: obra, condomínio ou trecho" maxlength="140" required></label>
+   <label>Responsável pela inspeção <span aria-hidden="true">*</span><input name="responsavel" maxlength="120" required></label>
+   <label>Equipe ou empresa <span class="optional">opcional</span><input name="equipe" maxlength="100"></label>
+   <label>OS / referência <span class="optional">opcional</span><input name="os" maxlength="60"></label>
+   <label>Atividade <span aria-hidden="true">*</span><select name="atividade" required><option value="">Selecione</option><option>Instalação</option><option>Manutenção</option><option>Construção / MDU</option><option>Vistoria</option><option>Outra</option></select></label>
+  </div>
+ </section>
+ <section class="panel" aria-labelledby="checks-title">
+  <div class="row"><h2 id="checks-title"><span class="step">2</span> Checklist</h2><span id="progress" class="progress" aria-live="polite">0 de 8 respondidos</span></div>
+  <p>Marque uma opção por item. Use “Não se aplica” apenas quando o item não fizer parte da atividade.</p>
+  <div id="checklist"></div>
+ </section>
+ <section class="panel" aria-labelledby="notes-title">
+  <h2 id="notes-title"><span class="step">3</span> Pendências e observações</h2>
+  <label>Observações e ação corretiva<textarea name="observacoes" rows="4" maxlength="1400" placeholder="Descreva a pendência, a ação a tomar e o responsável, quando aplicável."></textarea></label>
+  <p id="notes-hint" class="hint">Obrigatório se houver algum item não conforme.</p>
+ </section>
+ <section class="panel" aria-labelledby="sign-title">
+  <h2 id="sign-title"><span class="step">4</span> Assinatura</h2>
+  <p>Assine com o dedo, caneta ou mouse. A assinatura fica no PDF da inspeção.</p>
+  <div class="pad"><canvas id="signature" width="800" height="290" aria-label="Área para desenhar sua assinatura"></canvas></div>
+  <div class="row signature-actions"><button type="button" id="clear" class="muted">Limpar assinatura</button><span id="sign-status" class="hint" aria-live="polite">Ainda não assinada</span></div>
+  <label class="consent"><input type="checkbox" name="aceite" required><span>Confirmo que realizei esta inspeção e concordo em registrar minha assinatura eletrônica neste comprovante.</span></label>
+  <p class="hint">Assinatura eletrônica simples, sem certificado ICP-Brasil.</p>
+ </section>
+ <div class="finish"><button type="button" id="finish" class="primary" disabled>Concluir e baixar PDF</button><p id="feedback" role="status" aria-live="polite"></p></div>
+</form>
+<noscript><p>Ative o JavaScript para assinar e gerar o PDF no seu aparelho.</p></noscript>
+<footer>TECHNET SST <span>·</span> Controle de inspeções <span>·</span> <a href="../#inspecoes">Voltar ao SST</a></footer>
+</main>
+</body></html>

@@ -2,6 +2,7 @@
 import {collection,doc,getDocs,setDoc,deleteDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {getStorage,ref as sref,deleteObject,getBlob} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-storage.js";
 import {isSupabasePath,privateFileRequest} from "./sst-storage.js?v=20261202-supabase";
+import {createFileViewer,fileControls,externalUrl} from "./arquivos-sst.js?v=20261203-arquivos";
 import {renderModuleImporterButton} from "./importar-modulos.js";
 import {COLLECTIVE_CATEGORIES,renderCollectiveFields,readCollectiveForm,updateCollectiveMode,setupCollectiveEvidence,resetCollectiveBuffer} from "./evidencias-coletivas.js";
 
@@ -16,11 +17,11 @@ const ACCEPT=".pdf,.jpg,.jpeg,.png,.webp,.csv,.xls,.xlsx,.doc,.docx,.odt,.ods";
 const MIME={pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",csv:"text/csv",xls:"application/vnd.ms-excel",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",doc:"application/msword",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",odt:"application/vnd.oasis.opendocument.text",ods:"application/vnd.oasis.opendocument.spreadsheet"};
 const MAX=20*1024*1024;
 const state={evidencias:[],programas:[],tipoFiltro:"Todos",search:"",busy:false};
-let services=null,getContext=null,refresh=null,notify=null;
+let services=null,getContext=null,refresh=null,notify=null,viewer=null,libraryGeneration=0;
 const $=s=>document.querySelector(s);
 function esc(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
 function tag(v){return String(v||"").replace(/[<>"']/g,"").slice(0,100);}
-function safeLink(v){try{const url=new URL(v);return url.protocol==="https:"?url.href:null;}catch{return null;}}
+const safeLink=externalUrl;
 function shortDate(v){if(!v)return "—";const d=new Date(v+"T12:00:00");return Number.isNaN(d.getTime())?"—":d.toLocaleDateString("pt-BR");}
 function nowDate(){return new Date().toISOString().slice(0,10);}
 function canEdit(){let ctx=getContext();return ctx.mode==="cloud"&&["admin","supervisor","sst"].includes(ctx.role);}
@@ -33,7 +34,14 @@ function notConnected(){return getContext().mode==="cloud"?"":'<div class="demo-
 function stateBadge(v){const colors={Vigente:"green",Pendente:"yellow",Substituído:"gray","Em revisão":"yellow",Arquivado:"gray"};return '<span class="status status-'+(colors[v]||"blue")+'">'+esc(v||"Registrado")+'</span>';}
 function nextRevision(item){if(!item.revisaoPrevista)return '<span class="lib-state muted">Sem data definida</span>';const d=new Date(item.revisaoPrevista+"T12:00:00"),days=Math.ceil((d-new Date())/86400000);if(Number.isNaN(days))return "—";if(days<0)return '<span class="lib-red">Revisão planejada em atraso</span>';if(days<=45)return '<span class="lib-amber">Revisão em até 45 dias</span>';return '<span class="lib-green">Revisão programada</span>';}
 function sourceMark(item){return item.arquivoPath?'<span class="lib-source">'+icon("clip")+' Arquivo privado</span>':safeLink(item.link)?'<span class="lib-source">'+icon("link")+' Link externo</span>':'<span class="lib-source">Sem anexo</span>';}
-function fileActions(section,item){const id=esc(item.id);const attrs='data-kind="'+section+'" data-id="'+id+'"';return '<div class="lib-actions">'+(item.arquivoPath||safeLink(item.link)?btn("PDF / Abrir","open",item.arquivoPath?"download":"link","btn-muted",attrs):"")+(safeLink(item.linkWord)?btn("Word","open-word","edit","btn-muted",attrs):"")+(canEdit()?btn("Editar","edit","edit","btn-muted",attrs)+btn("Excluir","remove","trash","btn-muted",attrs):"")+'</div>';}
+function fileButtons(section,item,attrs='data-kind="'+section+'" data-id="'+esc(item.id)+'"'){
+ const labels={preview:["Visualizar","file"],download:["Baixar","download"],external:["Abrir link","link"]};
+ return fileControls(item).map(action=>btn(labels[action][0],action,labels[action][1],"btn-muted",attrs)).join("")+
+ (safeLink(item.linkWord)?btn("Abrir Word","open-word","link","btn-muted",attrs):"");
+}
+function fileActions(section,item){const attrs='data-kind="'+section+'" data-id="'+esc(item.id)+'"';
+ return '<div class="lib-actions">'+fileButtons(section,item,attrs)+(canEdit()?btn("Editar","edit","edit","btn-muted",attrs)+btn("Excluir","remove","trash","btn-muted",attrs):"")+'</div>';
+}
 function counts(){let total=state.evidencias.length,withFiles=state.evidencias.filter(x=>x.arquivoPath).length,external=state.evidencias.filter(x=>safeLink(x.link)).length;return '<div class="lib-stats"><div><b>'+total+'</b><span>Evidências cadastradas</span></div><div><b>'+withFiles+'</b><span>Arquivos privados</span></div><div><b>'+external+'</b><span>Links vinculados</span></div></div>';}
 function ivmIntro(){let list=state.evidencias.filter(x=>x.categoria==="IVM / Inspeção veicular");return '<div class="lib-ivm"><div class="lib-ivm-icon">'+icon("clip")+'</div><div><strong>Checklists IVM feitos no Google Forms</strong><p>Cadastre o link do formulário ou da planilha de respostas exportadas. Para cada inspeção, mantenha identificação do veículo, data, responsável e evidência.</p><small>'+list.length+' registro(s) IVM cadastrados · Nenhum formulário é vinculado automaticamente</small></div>'+(canEdit()?btn("Vincular IVM","add-ivm","link","btn-primary"):"")+'</div>';}
 function evidencePage(){const filters=["Todos",...CATEGORIAS];return heading("Evidências SST","Arquivo central de listas, fichas de EPI, certificados e checklists de campo.",renderModuleImporterButton("evidencias",getContext().role)+(canEdit()?btn("Nova evidência","add-evidencia","plus","btn-primary"):""))+notConnected()+
@@ -42,13 +50,17 @@ function evidenceRows(){let arr=sortDocs(state.evidencias);if(state.tipoFiltro!=
 function pgrUnits(){const current=state.programas.filter(r=>r.tipo==="PGR"&&r.status==="Vigente").sort((a,b)=>String(a.unidade||"").localeCompare(String(b.unidade||"")));if(!current.length)return "";return '<section class="card lib-main"><div class="lib-toolbar"><div><h2>PGR por estabelecimento</h2><p class="subtitle">Revisões mais recentes encontradas no pacote, organizadas por empresa e CNPJ.</p></div><span class="chip">'+current.length+' estabelecimentos</span></div><div class="lib-unit-grid">'+current.map(r=>'<div class="lib-unit"><div><strong>'+esc(r.unidade||r.titulo)+'</strong><small>'+esc(r.empresa||"")+' · CNPJ: '+esc(r.cnpj||"Não informado")+'</small></div><div class="lib-unit-meta"><span>'+esc(r.versao||"Sem revisão")+'</span><span>'+esc(r.periodoCapa||"Período não informado")+'</span></div>'+fileActions("programas",r)+'</div>').join("")+'</div><p class="lib-small-note">A indicação de versão mais recente não substitui a validação do responsável técnico de SST.</p></section>';}
 function programsPage(){let total=state.programas.length,upcoming=state.programas.filter(r=>r.revisaoPrevista && new Date(r.revisaoPrevista+"T12:00:00")<new Date(Date.now()+45*86400000) && r.status==="Vigente").length;return heading("Programas e laudos","PGR, PCMSO, LTCAT e periculosidade — versões, revisões e documentos assinados.",renderModuleImporterButton("programas",getContext().role)+(canEdit()?btn("Cadastrar documento","add-programa","plus","btn-primary"):""))+notConnected()+
  '<div class="lib-notice">'+icon("shield")+'<div><strong>Controle de revisão, não de prazo legal universal</strong><p>A data de revisão é informada por sua equipe e não pressupõe que todos os laudos tenham vencimento fixo. No PCMSO, arquive o programa geral, não prontuários ou exames individuais.</p></div></div>'+
- '<div class="lib-program-grid">'+PROGRAMAS.map(p=>{const found=sortDocs(state.programas.filter(r=>r.tipo===p.key));const latest=found.find(r=>r.status==="Vigente")||found[0];return '<article class="card lib-program-card"><div class="lib-program-top"><div class="lib-program-icon">'+icon(p.icon)+'</div><span class="lib-counter">'+found.length+' versão(ões)</span></div><div class="lib-program-title"><h2>'+p.label+'</h2><small>'+esc(p.name)+'</small></div><p>'+esc(p.desc)+'</p><div class="lib-program-info">'+(latest?'<div><span>Último documento</span><strong>'+esc(latest.versao||"Sem versão")+' · '+esc(latest.unidade||"Geral")+'</strong></div><div><span>Emissão</span><strong>'+shortDate(latest.emissao)+'</strong></div><div><span>Próxima revisão</span><strong>'+nextRevision(latest)+'</strong></div><div><span>Estado</span>'+stateBadge(latest.status)+'</div>':'<div class="lib-no-file">Nenhum documento cadastrado</div>')+'</div><div class="lib-actions">'+(latest?btn("Abrir documento","open",latest.arquivoPath?"download":"link","btn-muted",'data-kind="programas" data-id="'+esc(latest.id)+'"'):"")+(canEdit()?btn("Nova versão","add-version","plus","btn-primary",'data-type="'+p.key+'"'):"")+'</div></article>';}).join("")+'</div>'+pgrUnits()+
- '<section class="card lib-main"><div class="lib-toolbar"><div><h2>Histórico documental</h2><p class="subtitle">Versões, responsáveis técnicos, emissão e revisão programada.</p></div></div><div class="lib-table-scroll">'+(total?'<table class="lib-table"><thead><tr><th>Programa</th><th>Versão</th><th>Unidade</th><th>Responsável técnico</th><th>Emissão / revisão</th><th>Estado</th><th>Ações</th></tr></thead><tbody>'+sortDocs(state.programas).map(r=>'<tr><td><strong>'+esc(r.tipo)+'</strong><small>'+esc(r.titulo||"Documento institucional")+'</small></td><td>'+esc(r.versao||"—")+'</td><td>'+esc(r.unidade||"Geral")+'</td><td>'+esc(r.responsavel||"—")+'</td><td>'+shortDate(r.emissao)+'<small>Revisão: '+shortDate(r.revisaoPrevista)+'</small></td><td>'+stateBadge(r.status)+'</td><td>'+fileActions("programas",r)+'</td></tr>').join("")+'</tbody></table>':'<div class="lib-empty">'+icon("file")+'<b>Nenhum programa anexado</b><p>Cadastre PGR, PCMSO, LTCAT ou Laudo de Periculosidade com seu arquivo ou link institucional.</p></div>')+'</div></section>'+
+ '<div class="lib-program-grid">'+PROGRAMAS.map(p=>{const found=sortDocs(state.programas.filter(r=>r.tipo===p.key));const latest=found.find(r=>r.status==="Vigente")||found[0];return '<article class="card lib-program-card"><div class="lib-program-top"><div class="lib-program-icon">'+icon(p.icon)+'</div><span class="lib-counter">'+found.length+' versão(ões)</span></div><div class="lib-program-title"><h2>'+p.label+'</h2><small>'+esc(p.name)+'</small></div><p>'+esc(p.desc)+'</p><div class="lib-program-info">'+(latest?'<div><span>Último documento</span><strong>'+esc(latest.versao||"Sem versão")+' · '+esc(latest.unidade||"Geral")+'</strong></div><div><span>Emissão</span><strong>'+shortDate(latest.emissao)+'</strong></div><div><span>Próxima revisão</span><strong>'+nextRevision(latest)+'</strong></div><div><span>Estado</span>'+stateBadge(latest.status)+'</div>':'<div class="lib-no-file">Nenhum documento cadastrado</div>')+'</div><div class="lib-actions">'+(latest?fileButtons("programas",latest):"")+(canEdit()?btn("Nova versão","add-version","plus","btn-primary",'data-type="'+p.key+'"'):"")+'</div></article>';}).join("")+'</div>'+pgrUnits()+
+ '<section class="card lib-main"><div class="lib-toolbar"><div><h2>Histórico documental</h2><p class="subtitle">Versões, responsáveis técnicos, emissão e revisão programada.</p></div></div><div class="lib-table-scroll">'+(total?'<table class="lib-table"><thead><tr><th>Programa</th><th>Versão</th><th>Unidade</th><th>Responsável técnico</th><th>Emissão / revisão</th><th>Estado</th><th>Ações</th></tr></thead><tbody>'+sortDocs(state.programas).map(r=>'<tr><td><strong>'+esc(r.tipo)+'</strong><small>'+esc(r.titulo||"Documento institucional")+'</small></td><td>'+esc(r.versao||"—")+'</td><td>'+esc(r.unidade||"Geral")+'</td><td>'+esc(r.responsavel||"—")+(r.numeroConselho?'<small>Nº do conselho: '+esc(r.numeroConselho)+'</small>':"")+'</td><td>'+shortDate(r.emissao)+'<small>Revisão: '+shortDate(r.revisaoPrevista)+'</small></td><td>'+stateBadge(r.status)+'</td><td>'+fileActions("programas",r)+'</td></tr>').join("")+'</tbody></table>':'<div class="lib-empty">'+icon("file")+'<b>Nenhum programa anexado</b><p>Cadastre PGR, PCMSO, LTCAT ou Laudo de Periculosidade com seu arquivo ou link institucional.</p></div>')+'</div></section>'+
  '<div class="lib-small-note">Documentos controlados por unidade e versão. O sistema não substitui a revisão técnica ou as obrigações legais.</div>';}
 export function renderLibrary(section){return section==="programas"?programsPage():evidencePage();}
 export function setupLibrary({db,auth,getCtx,toast,rerender,getCollaborators}){services={db,auth,storage:getStorage(auth.app),collaborators:getCollaborators};getContext=getCtx;refresh=rerender;notify=toast;const dialog=document.createElement("dialog");dialog.id="lib-dialog";dialog.className="dialog lib-dialog";dialog.innerHTML='<form id="lib-form" method="dialog"><div class="dialog-head"><div><span class="eyebrow">ARQUIVO DOCUMENTAL · SST</span><h2 id="lib-title">Novo documento</h2></div><button type="button" class="icon-button" id="lib-close" aria-label="Fechar">'+icon("trash")+'</button></div><div class="lib-form-fields" id="lib-fields"></div><div class="lib-progress" id="lib-progress" hidden><span class="lib-spinner"></span><span>Enviando arquivo com acesso restrito...</span></div><div class="dialog-footer"><button type="button" class="btn btn-muted" id="lib-cancel">Cancelar</button><button type="submit" class="btn btn-primary" id="lib-submit">'+icon("upload")+'Salvar documento</button></div></form>';document.body.appendChild(dialog);
 $("#lib-close").innerHTML='<span aria-hidden="true">×</span>';$("#lib-close").addEventListener("click",()=>dialog.close());$("#lib-cancel").addEventListener("click",()=>dialog.close());$("#lib-form").addEventListener("submit",save);
-setupCollectiveEvidence({getCollaborators:()=>services.collaborators?.()||[],notify});
+const preview=document.createElement("dialog");
+ preview.className="dialog lib-file-dialog";preview.setAttribute("aria-labelledby","lib-file-title");
+ preview.innerHTML='<div class="dialog-head"><div><span class="eyebrow">VISUALIZAÇÃO · SST</span><h2 id="lib-file-title" data-file-title>Arquivo</h2></div><form method="dialog"><button type="submit" class="icon-button" aria-label="Fechar visualização">×</button></form></div><div class="lib-file-content" data-file-preview aria-live="polite"></div><div class="dialog-footer"><button type="button" class="btn btn-primary" data-file-save disabled>Baixar arquivo</button></div>';
+ document.body.append(preview);viewer=createFileViewer({document,dialog:preview});
+ setupCollectiveEvidence({getCollaborators:()=>services.collaborators?.()||[],notify});
 document.addEventListener("click",onClick);document.addEventListener("input",ev=>{if(ev.target.id==="lib-search"){state.search=ev.target.value;const list=$("#lib-list");if(list)list.innerHTML=evidenceRows();}});
 document.addEventListener("change",ev=>{if(ev.target.id==="lib-category"){state.tipoFiltro=ev.target.value;const list=$("#lib-list");if(list)list.innerHTML=evidenceRows();}});
 }
@@ -59,7 +71,7 @@ export function libraryStats(){
  const pgr=state.programas.filter(r=>r.tipo==="PGR");
  return {totalPgr:pgr.length,vigentes:pgr.filter(r=>r.status==="Vigente").length,evidencias:state.evidencias.length};
 }
-export function clearLibrary(){state.evidencias=[];state.programas=[];state.search="";state.tipoFiltro="Todos";}
+export function clearLibrary(){libraryGeneration++;viewer?.close();state.evidencias=[];state.programas=[];state.search="";state.tipoFiltro="Todos";}
 function field(label,name,type="text",value="",extra=""){const wide=["titulo","observacoes","link","arquivo"].includes(name);return '<div class="form-field '+(wide?"wide":"")+'"><label>'+esc(label)+'</label><input name="'+name+'" type="'+type+'" value="'+esc(value)+'" '+extra+'></div>';}
 function select(label,name,options,selected){return '<div class="form-field"><label>'+esc(label)+'</label><select name="'+name+'">'+options.map(opt=>'<option value="'+esc(opt)+'" '+(selected===opt?"selected":"")+'>'+esc(opt)+'</option>').join("")+'</select></div>';}
 function wideText(label,name,value){return '<div class="form-field wide"><label>'+esc(label)+'</label><textarea name="'+name+'" rows="2" maxlength="1000">'+esc(value||"")+'</textarea></div>';}
@@ -83,6 +95,7 @@ if(section==="evidencias"){
  field("Emissão *","emissao","date",v.emissao||nowDate(),"required")+
  field("Próxima revisão planejada","revisaoPrevista","date",v.revisaoPrevista||"")+
  field("Responsável técnico","responsavel","text",v.responsavel||"",'maxlength="140"')+
+ '<div class="form-field"><label for="lib-numero-conselho">Número do conselho profissional</label><input id="lib-numero-conselho" name="numeroConselho" type="text" value="'+esc(v.numeroConselho??"")+'" maxlength="60" placeholder="Ex.: CREA-RN 001234"></div>'+
  field("CNPJ do estabelecimento","cnpj","text",v.cnpj||"",'maxlength="18"')+
  field("Período indicado no documento","periodoCapa","text",v.periodoCapa||"",'maxlength="100"')+
  select("Estado do documento","status",["Vigente","Em revisão","Substituído","Arquivado"],v.status||"Vigente");
@@ -93,11 +106,30 @@ html+=field("Link HTTPS da lista / documento (Drive, Forms ou repositório ofici
  '<div class="lib-form-tip">'+icon("shield")+'<span>Acesso somente por usuários autorizados. Não envie ASOs ou dados médicos individuais nesta biblioteca.</span></div>';
 $("#lib-fields").innerHTML=html;if(section==="evidencias")updateCollectiveMode();$("#lib-form").dataset.kind=section;$("#lib-progress").hidden=true;$("#lib-submit").disabled=false;$("#lib-dialog").showModal();
 }
-function byId(section,id){return state[section].find(x=>x.id===id);}
+function byId(section,id){return (section==="evidencias"||section==="programas")?state[section].find(x=>x.id===id):null;}
 async function downloadPrivate(path){return isSupabasePath(path)?privateFileRequest(services.auth,"GET",path):getBlob(sref(services.storage,path));}
 async function deletePrivate(path){return isSupabasePath(path)?privateFileRequest(services.auth,"DELETE",path):deleteObject(sref(services.storage,path));}
-async function onClick(ev){const el=ev.target.closest("[data-lib-action]");if(!el)return;const a=el.dataset.libAction;if(a==="add-evidencia")return openDialog("evidencias");if(a==="add-ivm")return openDialog("evidencias",null,{categoria:"IVM / Inspeção veicular",titulo:"Checklist IVM"});if(a==="add-programa")return openDialog("programas");if(a==="add-version")return openDialog("programas",null,{tipo:el.dataset.type});if(a==="edit")return openDialog(el.dataset.kind,el.dataset.id);if(a==="remove")return remove(el.dataset.kind,el.dataset.id);if(a==="open")return open(el.dataset.kind,el.dataset.id);if(a==="open-word"){const docItem=byId(el.dataset.kind,el.dataset.id);const wordUrl=safeLink(docItem?.linkWord);if(wordUrl)window.open(wordUrl,"_blank","noopener,noreferrer");else notify("Arquivo Word não localizado.",true);}}
-async function open(section,id){const item=byId(section,id);if(!item)return;try{if(item.arquivoPath){if(getContext().mode!=="cloud")throw Error("Entre para abrir este arquivo.");notify("Preparando arquivo protegido...");const blob=await downloadPrivate(item.arquivoPath);const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=item.arquivoNome||"documento";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}else{const url=safeLink(item.link);if(!url)throw Error("Nenhum link válido cadastrado.");window.open(url,"_blank","noopener,noreferrer");}}catch(err){console.error(err);notify("Não foi possível abrir: "+err.message,true);}}
+async function onClick(ev){const el=ev.target.closest("[data-lib-action]");if(!el)return;const a=el.dataset.libAction;if(a==="add-evidencia")return openDialog("evidencias");if(a==="add-ivm")return openDialog("evidencias",null,{categoria:"IVM / Inspeção veicular",titulo:"Checklist IVM"});if(a==="add-programa")return openDialog("programas");if(a==="add-version")return openDialog("programas",null,{tipo:el.dataset.type});if(a==="edit")return openDialog(el.dataset.kind,el.dataset.id);if(a==="remove")return remove(el.dataset.kind,el.dataset.id);if(["preview","download","external","open-word"].includes(a))return accessFile(el,a);}
+async function accessFile(button,action){
+ const item=byId(button.dataset.kind,button.dataset.id);
+ if(!item)return;
+ const uid=services.auth.currentUser?.uid, generation=libraryGeneration;
+ const active=()=>Boolean(uid&&services.auth.currentUser?.uid===uid&&getContext().mode==="cloud"&&generation===libraryGeneration);
+ if(!active())return notify("Entre com conta autorizada para acessar o arquivo.",true);
+ if(action==="external"||action==="open-word"){
+   const url=safeLink(action==="external"?item.link:item.linkWord);
+   if(url)window.open(url,"_blank","noopener,noreferrer");
+   else notify("Link não localizado.",true);
+   return;
+ }
+ if(!item.arquivoPath||!viewer)return;
+ button.disabled=true;
+ try{
+  if(action==="preview")await viewer.preview(item,downloadPrivate,active);
+  else{notify("Preparando download…");await viewer.download(item,downloadPrivate,active);}
+ }catch(err){console.error(err);notify(action==="preview"?"Não foi possível visualizar o arquivo.":"Não foi possível baixar o arquivo.",true);}
+ finally{button.disabled=false;}
+}
 async function remove(section,id){if(!canEdit())return;let item=byId(section,id);if(!item||!confirm('Excluir "'+item.titulo+'"?'))return;try{const key=section==="programas"?"programasSst":section;await deleteDoc(doc(services.db,key,id));if(item.arquivoPath){try{await deletePrivate(item.arquivoPath);}catch(e){console.warn("Arquivo não removido",e);notify("Registro excluído; confira a exclusão física do anexo no Storage.",true);}}await loadLibrary();refresh();notify("Documento excluído.");}catch(err){console.error(err);notify("Erro ao excluir evidência: "+err.message,true);}}
 async function save(ev){ev.preventDefault();if(!canEdit()||state.busy)return;const section=ev.currentTarget.dataset.kind,form=ev.currentTarget,formData=new FormData(form);
 const file=form.querySelector('[name="arquivo"]').files[0],existing=editing?byId(section,editing):null;
@@ -107,6 +139,7 @@ if(section==="evidencias"){
  catch(error){return notify(error.message,true);}
 }
 if(!obj.titulo)return notify("Preencha o título.",true);
+if(section==="programas"&&String(obj.numeroConselho??"").length>60)return notify("Informe até 60 caracteres no número do conselho profissional.",true);
 if(obj.link && !safeLink(obj.link))return notify("Use um link HTTPS válido.",true);
 if(file){const ext=file.name.split(".").pop().toLowerCase();if(!(ext in MIME))return notify("Tipo de arquivo não permitido.",true);if(file.size>MAX)return notify("Arquivo acima de 20 MB. Comprima o documento antes de enviar.",true);if(!file.size)return notify("Arquivo está vazio.",true);}
 if(!file&&!safeLink(obj.link)&&!existing?.arquivoPath)return notify("Adicione um arquivo ou link HTTPS.",true);

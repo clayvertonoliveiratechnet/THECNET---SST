@@ -1,0 +1,10 @@
+/* Prazos da agenda SST */
+.ov-event.is-overdue{border-left-color:#d15364;font-weight:700}
+.ov-overdue{margin-top:18px;padding:12px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}
+.ov-overdue-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.ov-overdue-heading h3{margin:0;color:var(--text)}
+.ov-overdue-list{list-style:none;margin:4px 0 0;padding:0}
+.ov-overdue-list .ov-event-row:last-child{border-bottom:0}
+.ov-overdue-list .ov-event-row>div{min-width:0;overflow-wrap:anywhere;color:var(--text)}
+.ov-overdue-list time{font-weight:700}
+@media(max-width:560px){.ov-overdue-list .ov-event-row{align-items:flex-start;flex-wrap:wrap}}
