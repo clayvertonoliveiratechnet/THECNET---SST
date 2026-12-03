@@ -44,6 +44,9 @@ try{
  assert.equal(await page.locator('#checklist input').first().isDisabled(),true,'Prévia não permite responder sem convite');
  assert.equal(await page.locator('#finish').isVisible(),false);
  await page.goto(url);
+ await page.locator('#inspection[data-access="ready"]').waitFor({timeout:20000});
+ assert.equal(await page.locator('#checklist fieldset.item:visible').count(),0);
+ await page.locator('[name=tipoInspecao]').selectOption('Campo');
  await page.locator('#finish:enabled').waitFor({timeout:20000});
  assert.equal(await page.locator('#checklist .item:visible').count(),8,'Convite aberto na mesma aba mostra o checklist');
  assert.equal(await page.locator('#checklist input').first().isEnabled(),true);
@@ -73,11 +76,22 @@ try{
  await init.commit();
  const sharedUrl=url.split('#')[0]+'#link='+shared;
  await page.goto(sharedUrl);
- const sendShared=async locationName=>{
+ const sendShared=async (locationName,tipo)=>{
+  await page.locator('#inspection[data-access="ready"]').waitFor({timeout:20000});
+  await page.locator('[name=tipoInspecao]').selectOption(tipo);
   await page.locator('#finish:enabled').waitFor({timeout:20000});
   for(const [key,v] of Object.entries({unidade:'Natal',local:locationName,responsavel:'Teste local'}))await page.locator('input[name='+key+']:not([type=radio])').fill(v);
   await page.locator('[name=atividade]').selectOption('Vistoria');
-  for(const check of await page.locator('#checklist input[value=C]').all())await check.check();
+  const block=tipo==='Escada'?'#ladder-checklist':'#checklist';
+  assert.equal(await page.locator(block+' .item:visible').count(),tipo==='Escada'?33:8);
+  assert.equal(await page.locator((tipo==='Escada'?'#checklist':'#ladder-checklist')+' .item:visible').count(),0);
+  for(const check of await page.locator(block+' input[value=C]').all())await check.check();
+  if(tipo==='Escada'){
+   await page.locator('[name=eq-comprimento]').selectOption('9 m');
+   await page.locator('[name=eq-serie]').fill('TESTE-SERIE');
+   await page.locator('[name=eq-necessitaManutencao]').selectOption('Não');
+   await page.locator('[name=evidence-e01]').fill('Verificação de teste');
+  }
   const canvas=page.locator('#signature');await canvas.scrollIntoViewIfNeeded();const box=await canvas.boundingBox();
   await page.mouse.move(box.x+25,box.y+40);await page.mouse.down();await page.mouse.move(box.x+100,box.y+74,{steps:8});await page.mouse.up();
   await page.locator('[name=aceite]').check();
@@ -85,12 +99,14 @@ try{
   await page.getByRole('heading',{name:'Inspeção enviada',exact:true}).waitFor();
   return page.locator('#receipt-code').textContent();
  };
- const first=await sendShared('Inspeção compartilhada A');
+ const first=await sendShared('Inspeção compartilhada A','Campo');
  await page.getByRole('button',{name:'Nova inspeção'}).click();
- const second=await sendShared('Inspeção compartilhada B');
+ const second=await sendShared('Inspeção compartilhada B','Escada');
  assert.notEqual(first,second);
  const listed=await getDocs(query(collection(owner,'inspecoes'),where('linkCampo','==',shared)));
  assert.equal(listed.size,2);
+ const ladder=listed.docs.find(r=>r.data().tipo==='Escada').data();
+ assert.equal(ladder.equipamento.comprimento,'9 m');assert.equal(JSON.parse(ladder.evidencias).e01,'Verificação de teste');assert.equal(ladder.checks.length,33);
  assert.deepEqual(new Set(listed.docs.map(r=>r.data().protocolo)),new Set([first,second]));
  assert.equal(downloads.length,1);
  console.log('PASS: o mesmo link aceitou dois envios sem conta, sem PDF automático e com protocolos distintos.');

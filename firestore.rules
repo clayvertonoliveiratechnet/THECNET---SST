@@ -116,20 +116,67 @@ service cloud.firestore {
       return value is string && value.size() >= lo && value.size() <= hi
         && (lo == 0 || value.matches('(?s).*[^\\s].*'));
     }
-    function validFieldRow(d) {
+    function validFieldStates(d, states) {
+      return states.hasOnly(['C','NC','NA'])
+        && (!('NC' in states) || boundedText(d.descricao,1,1400));
+    }
+    function validGeneralChecklist(d) {
+      let keys = ['epi','epc','ferramentas','veiculo','altura','eletrica','local','orientacao'];
       let states = [d.checks.epi,d.checks.epc,d.checks.ferramentas,d.checks.veiculo,d.checks.altura,d.checks.eletrica,d.checks.local,d.checks.orientacao];
+      return !d.keys().hasAny(['equipamento','evidencias'])
+        && d.checks.keys().hasOnly(keys) && validFieldStates(d,states)
+        && d.status == ('NC' in states ? 'Não conforme' : ('C' in states ? 'Conforme' : 'Pendente'));
+    }
+    function validLadderEquipment(e, hasNC, hasC, critical) {
+      let decision = e.classificacao;
+      return e.keys().hasOnly(['comprimento','fabricante','modelo','serie','tombamento','numeroChecklist','ultimoChecklist','encaminhada','refibrada','quantidadeRefibragens','dataManutencao','empresaManutencao','classificacao','necessitaManutencao','responsavelEquipe','responsavelManutencao'])
+        && e.comprimento in ['6 m','9 m']
+        && (boundedText(e.get('serie',''),1,100) || boundedText(e.get('tombamento',''),1,100))
+        && boundedText(e.get('fabricante',''),0,100)
+        && boundedText(e.get('modelo',''),0,100)
+        && boundedText(e.get('serie',''),0,100)
+        && boundedText(e.get('tombamento',''),0,100)
+        && boundedText(e.get('numeroChecklist',''),0,80)
+        && boundedText(e.get('ultimoChecklist',''),0,80)
+        && e.get('encaminhada','') in ['','Sim','Não','Não informado']
+        && e.get('refibrada','') in ['','Sim','Não','Não informado']
+        && e.get('quantidadeRefibragens','').matches('^\\d{0,4}$')
+        && boundedText(e.get('dataManutencao',''),0,10)
+        && boundedText(e.get('empresaManutencao',''),0,120)
+        && boundedText(e.get('responsavelEquipe',''),0,120)
+        && boundedText(e.get('responsavelManutencao',''),0,120)
+        && e.necessitaManutencao in ['Sim','Não']
+        && decision in ['Aprovada – liberada','Reprovada – retirada de uso','Encaminhar para avaliação técnica']
+        && (!critical || decision == 'Reprovada – retirada de uso')
+        && (decision != 'Aprovada – liberada'
+          || (!hasNC && hasC && e.necessitaManutencao == 'Não'));
+    }
+    function validLadderEvidence(e) {
+      return e is string && e.size() <= 9000
+        && e.matches('^\\{(?:"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*"(?:,"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*")*)?\\}$');
+    }
+    function validLadderChecklist(d) {
+      let hasNC = d.checks.matches('.*N.*');
+      let hasC = d.checks.matches('.*C.*');
+      let critical = d.checks.matches('^(?:|.{1}|.{2}|.{4}|.{7}|.{8}|.{9}|.{13}|.{14}|.{15}|.{16}|.{22})N.*$');
+      let decision = d.equipamento.classificacao;
+      return d.checks.matches('^[CNX]{33}$')
+        && (!hasNC || boundedText(d.descricao,1,1400))
+        && validLadderEquipment(d.equipamento,hasNC,hasC,critical)
+        && validLadderEvidence(d.evidencias)
+        && d.status == (decision == 'Reprovada – retirada de uso' || hasNC ? 'Não conforme'
+          : (decision == 'Aprovada – liberada' ? 'Conforme' : 'Pendente'));
+    }
+    function validFieldRow(d) {
       let keys = ['origem','tipo','setor','titulo','data','unidade','responsavel','equipe','os','atividade',
         'descricao','checks','signature','aceite','status','protocolo','criadoEm'];
-      return d.keys().hasOnly(keys.concat(["linkCampo"])) && d.keys().hasAll(keys)
-        && d.origem == 'formulario-campo' && d.tipo == 'Campo' && d.setor == 'Campo'
+      return d.keys().hasOnly(keys.concat(["linkCampo","equipamento","evidencias"])) && d.keys().hasAll(keys)
+        && d.origem == 'formulario-campo' && d.tipo in ['Campo','Escada'] && d.setor == 'Campo'
         && boundedText(d.titulo,1,140) && boundedText(d.unidade,1,100) && boundedText(d.responsavel,1,120)
         && boundedText(d.equipe,0,100) && boundedText(d.os,0,60) && boundedText(d.descricao,0,1400)
         && d.data is string && d.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
         && d.atividade in ['Instalação','Manutenção','Construção / MDU','Vistoria','Outra']
-        && d.checks.keys().hasOnly(['epi','epc','ferramentas','veiculo','altura','eletrica','local','orientacao'])
-        && states.hasOnly(['C','NC','NA'])
-        && (!('NC' in states) || boundedText(d.descricao,1,1400))
-        && d.status == ('NC' in states ? 'Não conforme' : ('C' in states ? 'Conforme' : 'Pendente'))
+        && (d.tipo == 'Escada' ? validLadderChecklist(d) : validGeneralChecklist(d))
         && d.aceite == true && d.criadoEm == request.time
         && d.signature is string && d.signature.size() >= 200 && d.signature.size() <= 120000
         && d.signature.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$');

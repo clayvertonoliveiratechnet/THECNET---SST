@@ -1,6 +1,6 @@
 import {doc,runTransaction,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {randomHex} from "./inspecao-campo/envio.js?v=20261203";
-import {CHECKS,OPTIONS,makePdf} from "./inspecao-campo/inspection.js?v=20261203";
+import {CHECKS,LADDER_GROUPS,EQUIPMENT_FIELDS,OPTIONS,makePdf,inspectionEvidence,inspectionAnswers} from "./inspecao-campo/inspection.js?v=20261203-tipos";
 
 function showDialog(title){
  const d=document.createElement("dialog");
@@ -55,13 +55,26 @@ export async function openFieldInvite(db,canWrite,busyButton){
 }
 export function openFieldDetails(row){
  if(!row||row.origem!=="formulario-campo")return;
- const {body,footer}=showDialog("Inspeção de campo");
+ const {body,footer}=showDialog(row.tipo==='Escada'?"Inspeção de escada":"Inspeção de campo");
  for(const [label,value] of [["Protocolo",row.protocolo],["Data",row.data],["Unidade",row.unidade],["Local",row.titulo],["Responsável",row.responsavel],["Equipe",row.equipe],["OS",row.os],["Atividade",row.atividade],["Resultado",row.status]]){
   if(value)p(body,label+": "+value);
  }
- const list=document.createElement("ul");
- for(const [key,label] of CHECKS){const li=document.createElement("li");li.textContent=label+": "+(OPTIONS[row.checks?.[key]]||"—");list.append(li);}
- body.append(list);p(body,"Observações: "+(row.descricao||"Sem observações."));
+ if(row.tipo==='Escada'){
+  p(body,'Equipamento: Escada extensiva de fibra de vidro');
+  for(const [key,label] of EQUIPMENT_FIELDS)if(row.equipamento?.[key])p(body,label+": "+row.equipamento[key]);
+ }
+ const evidence=inspectionEvidence(row),answers=inspectionAnswers(row);
+ const sections=row.tipo==='Escada'?LADDER_GROUPS:[["",CHECKS]];
+ for(const [title,items] of sections){
+  if(title){const h=document.createElement("h3");h.textContent=title;body.append(h);}
+  const list=document.createElement("ul");
+  for(const [key,label] of items){
+   const li=document.createElement("li"),note=evidence[key];
+   li.textContent=label+": "+(OPTIONS[answers?.[key]]||"—")+(note?" • "+note:"");list.append(li);
+  }
+  body.append(list);
+ }
+ p(body,"Observações: "+(row.descricao||"Sem observações."));
  if(/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(row.signature||"")){
   const img=document.createElement("img");img.alt="Assinatura eletrônica da inspeção";img.src=row.signature;img.width=300;img.style.maxWidth="100%";img.style.background="#fff";body.append(img);
  }
@@ -74,7 +87,7 @@ export function openFieldDetails(row){
    if(!window.PDFLib)await new Promise((resolve,reject)=>{
     const script=document.createElement("script");script.src="./vendor/pdf-lib.min.js";script.onload=resolve;script.onerror=()=>{script.remove();reject(Error("PDF indisponível"));};document.head.append(script);
    });
-   const bytes=await makePdf(window.PDFLib,{...row,local:row.titulo,observacoes:row.descricao,code:row.protocolo,localTime});
+   const bytes=await makePdf(window.PDFLib,{...row,checks:inspectionAnswers(row),evidencias:inspectionEvidence(row),local:row.titulo,observacoes:row.descricao,code:row.protocolo,localTime});
    const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([bytes],{type:"application/pdf"}));a.download=row.protocolo+".pdf";document.body.append(a);a.click();a.remove();
    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
   }catch{p(body,"Não foi possível gerar o PDF. Tente novamente.");}
