@@ -1,4 +1,4 @@
-import {renderOverview,setupOverview} from "./visao-geral.js?v=20261202-overview";
+import {renderOverview,setupOverview} from "./visao-geral.js?v=20261203-agenda";
 import {trainingHours,renderTrainingHours,setupTrainingHours} from "./treinamentos-hht.js?v=20261202-hht";
 import {withPgrGhe,sectorLabel,sectorChoices} from "./pgr-ghe.js?v=20261202-setores-fallback";
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
