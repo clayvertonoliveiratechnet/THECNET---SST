@@ -1,3 +1,5 @@
+import {inviteToken,makeSubmission} from './envio.js?v=20261203';
+import {readInvite,prepareAttempt,registerInspection} from './registro.js?v=20261203';
 import {CHECKS,OPTIONS,hasIssue,validateInspection,makePdf} from './inspection.js?v=20261203';
 const $=s=>document.querySelector(s), form=$('#inspection'),canvas=$('#signature'),ctx=canvas.getContext('2d'),feedback=$('#feedback'), finish=$('#finish');
 const date=new Date();
@@ -9,12 +11,12 @@ for(const [key,question] of CHECKS){
  const set=node('fieldset',undefined,'item'), choices=node('div',undefined,'choices');
  set.append(node('legend',question));
  for(const [value,label] of Object.entries(OPTIONS)){
-   const control=node('input');control.type='radio';control.name=key;control.value=value;control.required=true;
+   const control=node('input');control.type='radio';control.name="check-"+key;control.value=value;control.required=true;
    const wrap=node('label');wrap.append(control,node('span',label));choices.append(wrap);
  }
  set.append(choices);$('#checklist').append(set);
 }
-const getChecks=()=>Object.fromEntries(CHECKS.map(([key])=>[key,form.elements[key].value]));
+const getChecks=()=>Object.fromEntries(CHECKS.map(([key])=>[key,form.elements["check-"+key].value]));
 function sync(){
  const checks=getChecks(),count=Object.values(checks).filter(Boolean).length,nc=hasIssue(checks);
  $('#progress').textContent=count+' de '+CHECKS.length+' respondidos';
@@ -30,7 +32,7 @@ const point=event=>{
  return [Math.max(0,Math.min(canvas.width,(event.clientX-rect.left)*canvas.width/rect.width)),Math.max(0,Math.min(canvas.height,(event.clientY-rect.top)*canvas.height/rect.height))];
 };
 canvas.addEventListener('pointerdown',event=>{
- if(pointer!==null||event.button!==0)return;
+ if(frozenRow||pointer!==null||event.button!==0)return;
  pointer=event.pointerId;last=point(event);canvas.setPointerCapture(pointer);
 });
 canvas.addEventListener('pointermove',event=>{
@@ -41,25 +43,71 @@ canvas.addEventListener('pointermove',event=>{
 });
 for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerId===pointer){pointer=null;last=null;}});
 $('#clear').onclick=()=>{ctx.clearRect(0,0,canvas.width,canvas.height);pointer=null;last=null;distance=0;$('#sign-status').textContent='Ainda não assinada';};
-async function complete(){
- if(busy)return;
- sync();feedback.textContent='';
- if(!form.reportValidity()){feedback.textContent='Confira os campos obrigatórios.';return;}
- const fields=Object.fromEntries(['data','unidade','local','responsavel','equipe','os','atividade','observacoes'].map(key=>[key,form.elements[key].value.trim()]));
- const row={...fields,aceite:form.elements.aceite.checked,checks:getChecks(),signature:distance>12?canvas.toDataURL('image/png'):null};
- const faults=validateInspection(row);
- if(faults.length){feedback.textContent=faults[0];if(!row.signature)canvas.scrollIntoView({block:'center'});return;}
- busy=true;finish.disabled=true;feedback.textContent='Preparando o comprovante…';
+const token=inviteToken(location.hash);
+let frozenRow=null, attempt=null, ready=false;
+function showGate(title,note,retry=false){
+ $('#gate-title').textContent=title;$('#gate-note').textContent=note;$('#gate-retry').hidden=!retry;
+ $('#gate').hidden=false;form.hidden=true;ready=false;
+}
+function showReceipt({code,time},row=null){
+ ready=false;form.hidden=true;$('#gate').hidden=true;
+ $('#receipt-title').textContent=row?'Inspeção enviada':'Inspeção já enviada';
+ $('#receipt-code').textContent=code;
+ const download=$('#download-receipt');download.hidden=!row||!window.PDFLib;
+ const reportTime=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(time??new Date());
+ if(row)download.onclick=async()=>{
+   download.disabled=true;
+   try{
+    const pdf=await makePdf(window.PDFLib,{...row,code,localTime:reportTime});
+    const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
+    const a=node('a');a.href=url;a.download=code+'.pdf';document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),60000);
+    $('#receipt-info').textContent='Download solicitado.';
+   }catch{
+    $('#receipt-info').textContent='Não foi possível gerar o PDF. O envio continua confirmado.';
+    download.disabled=false;
+   }
+ };
+ $('#receipt').hidden=false;$('#receipt-title').focus();
+}
+function showInvalid(state){
+ showGate(state==='expired'?'Link expirado':'É preciso um link de inspeção','Solicite um novo link individual ao responsável de SST.');
+}
+async function loadInvite(){
+ if(!token){showInvalid('invalid');return;}
+ showGate('Verificando link…','Aguarde um instante.');
  try{
-   const code='SST-'+crypto.randomUUID().slice(0,8).toUpperCase();
-   const pdf=await makePdf(window.PDFLib,{...row,code,localTime:new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date())});
-   const url=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));
-   const a=node('a');a.href=url;a.download=code+'.pdf';document.body.append(a);a.click();a.remove();
-   setTimeout(()=>URL.revokeObjectURL(url),60000);
-   feedback.textContent='PDF gerado: '+code+'. Confira o download antes de fechar esta página.';
- }catch{feedback.textContent='Não foi possível gerar o PDF. Tente outra vez sem fechar a página.';}
- finally{busy=false;finish.disabled=false;}
+  const invite=await readInvite(token);
+  if(invite.state==='used')return showReceipt(invite);
+  if(invite.state!=='ready')return showInvalid(invite.state);
+  $('#gate').hidden=true;form.hidden=false;ready=true;finish.disabled=false;
+ }catch{showGate('Não foi possível verificar o link','Confira sua conexão e tente novamente.',true);}
+}
+const submit=makeSubmission(row=>registerInspection(token,row,attempt));
+async function complete(){
+ if(!ready||busy)return;
+ feedback.textContent='';
+ if(!frozenRow){
+  sync();
+  if(!form.reportValidity()){feedback.textContent='Confira os campos obrigatórios.';return;}
+  const fields=Object.fromEntries(['data','unidade','local','responsavel','equipe','os','atividade','observacoes'].map(key=>[key,form.elements[key].value.trim()]));
+  const row={...fields,aceite:form.elements.aceite.checked,checks:getChecks(),signature:distance>12?canvas.toDataURL('image/png'):null};
+  const faults=validateInspection(row);
+  if(faults.length){feedback.textContent=faults[0];if(!row.signature)canvas.scrollIntoView({block:'center'});return;}
+  frozenRow=row;attempt=prepareAttempt();
+  for(const control of form.querySelectorAll('input,select,textarea,#clear'))control.disabled=true;
+  canvas.classList.add('locked');
+ }
+ busy=true;finish.disabled=true;feedback.textContent='Enviando a inspeção…';
+ try{
+  const receipt=await submit(frozenRow);
+  showReceipt(receipt,frozenRow);
+ }catch(error){
+  if(error.inviteState==='used')showGate('Link já utilizado','Este link já recebeu uma resposta. Solicite outro link para uma nova inspeção.');
+  else if(error.inviteState)showInvalid(error.inviteState);
+  else{feedback.textContent='Não consegui confirmar o envio. Verifique sua conexão e tente novamente sem fechar a página.';finish.textContent='Tentar o mesmo envio';}
+ }finally{busy=false;finish.disabled=!ready;}
 }
 form.addEventListener('submit',event=>{event.preventDefault();complete();});
-if(window.PDFLib)finish.disabled=false;else feedback.textContent='O gerador de PDF não carregou. Atualize a página.';
-finish.onclick=complete;
+$('#gate-retry').onclick=loadInvite;
+loadInvite();
