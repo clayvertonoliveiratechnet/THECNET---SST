@@ -1,0 +1,1 @@
+export const firebaseConfig={apiKey:"AIzaSyCxm8bh7KLU2QQUEdED71xyO2GjhZsBs1s",authDomain:"technet-sst-2026.firebaseapp.com",projectId:"technet-sst-2026",storageBucket:"technet-sst-2026.firebasestorage.app",messagingSenderId:"276807543932",appId:"1:276807543932:web:adca9a2ab35b8644e22df9"};

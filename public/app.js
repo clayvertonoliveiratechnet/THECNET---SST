@@ -4,7 +4,7 @@ import {withPgrGhe,sectorLabel,sectorChoices} from "./pgr-ghe.js?v=20261202-seto
 import {normalizeIncidentStatus} from "./incident-status.js?v=20261202-status";
 import {initializeApp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
-import {getFirestore,collection,getDocs,addDoc,updateDoc,deleteDoc,doc,getDoc} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
+import {getFirestore,collection,getDocs,addDoc,updateDoc,deleteDoc,doc,getDoc,onSnapshot} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 import {setupLibrary,renderLibrary,loadLibrary,clearLibrary,libraryStats,libraryProgramas,libraryEvidencias} from "./biblioteca.js?v=20261203-conselho";
 import {setupUserAdmin,renderUserAdmin,loadUserAdmin,resetUserAdmin} from "./usuarios-admin.js";
 import {renderBodyMap,setupBodyMap,bodyFields,BODY_AREAS,regionsOf} from "./mapa-corporal.js?v=20261202-anatomia-unificada";
@@ -15,7 +15,8 @@ import {setupModuleImporter,renderModuleImporterButton,renderImportHubButton} fr
 import {setupSignatureManager,loadSignatureSessions,clearSignatureSessions,renderSignaturePage} from "./assinaturas.js";
 import {setupPublicSigning,isPublicSigningRoute,renderPublicSigning} from "./assinatura-publica.js";
 
-const config={apiKey:"AIzaSyCxm8bh7KLU2QQUEdED71xyO2GjhZsBs1s",authDomain:"technet-sst-2026.firebaseapp.com",projectId:"technet-sst-2026",storageBucket:"technet-sst-2026.firebasestorage.app",messagingSenderId:"276807543932",appId:"1:276807543932:web:adca9a2ab35b8644e22df9"};
+import {firebaseConfig as config} from "./firebase-config.js?v=20261203";
+import {openFieldInvite,openFieldDetails} from "./inspecoes-campo.js?v=20261203-envio";
 const app=initializeApp(config),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();
 provider.setCustomParameters({prompt:"select_account"});
 const OWNER="clayvertonoliveira@gmail.com";
@@ -76,6 +77,26 @@ let sessionVersion=0,accessError="";
 try{localStorage.removeItem("technet-sst-demo-v2");}catch{}
 
 function canWrite(){return mode==="cloud"&&["admin","supervisor","sst"].includes(role);}
+function fieldList(snapshot){return snapshot.docs.map(record=>{const row={...record.data(),id:record.id};if(row.criadoEm?.toDate)row.criadoEm=row.criadoEm.toDate().toISOString();return row;});}
+let stopFieldList=null;
+function followFieldList(){
+ const uid=user?.uid, version=sessionVersion;
+ if(stopFieldList)return;
+ stopFieldList=onSnapshot(collection(db,"inspecoes"),snap=>{
+  if(mode!=="cloud"||auth.currentUser?.uid!==uid||sessionVersion!==version)return;
+  data.inspecoes=fieldList(snap);
+  if(current!=="inspecoes")return;
+  const subtotal=$("#content .table-toolbar .subtitle"), filter=$("#table-filter");
+  if(subtotal)subtotal.textContent=count("inspecoes")+" registro(s) no total";
+  if(filter){
+   const states=[...new Set(data.inspecoes.map(r=>r.status).filter(Boolean))];
+   filter.replaceChildren(new Option("Todos os status",""),...states.map(state=>new Option(state,state)));
+   if(!states.includes(statusFilter))statusFilter="";
+   filter.value=statusFilter;
+  }
+  filterRows();
+ },err=>{console.error("Falha ao acompanhar inspeções",err);stopFieldList?.();stopFieldList=null;});
+}
 function count(k){return data[k].length;}
 function toast(text,error=false){let el=document.createElement("div");el.className="toast"+(error?" error":"");el.textContent=text;$("#toast-region").append(el);setTimeout(()=>el.remove(),4600);}
 function pill(v){let color=["Válido","Conforme","Resolvido","Concluído","Concluída","Em dia","Entregue","Ativo"].includes(v)?"green":["Cancelado","Vencido","Não conforme","Aberto","Aberta","Crítica","Inativo"].includes(v)?"red":["Pendente","Em análise","Em andamento","Alta","Média"].includes(v)?"yellow":"blue";return '<span class="status status-'+color+'">'+escape(v||"—")+'</span>';}
@@ -93,8 +114,8 @@ function documentsOverview(){
 }
 function home(){let checks=count("inspecoes"),good=data.inspecoes.filter(x=>x.status==="Conforme").length,pending=data.acoes.filter(x=>x.status!=="Concluída").length;return intro("Visão geral","Acompanhamento dos registros, indicadores e pendências de SST.",button("Exportar dados","download","export-all")+renderImportHubButton(role)+button("Novo registro","plus","new-incidentes","btn-primary"))+banner()+'<div class="kpi-grid">'+kpi("Colaboradores",count("colaboradores"),"users","blue","Equipe cadastrada")+kpi("Ocorrências",count("incidentes"),"alert-triangle","red","Registros de incidentes")+kpi("Inspeções conformes",checks?Math.round(100*good/checks)+"%":"—","shield-check","green",good+" de "+checks+" inspeções")+kpi("Ações pendentes",pending,"clock","orange","Precisam de atenção")+'</div>'+renderOverview(data,libraryProgramas(),canWrite())+'<div class="dashboard-grid">'+charts()+donut()+'</div><div class="dashboard-bottom">'+feed()+tasks()+'</div>'+documentsOverview()+renderAccidentIndicators(libraryEvidencias())+renderBodyMap(data.incidentes);}
 function cell(key,value){if(["cargaHoraria","participantesCertificados","hhtTreinamento"].includes(key))return value==null||value===""?"—":escape(new Intl.NumberFormat("pt-BR",{maximumFractionDigits:2}).format(Number(value)));if(key==="partesCorpo")return regionsOf({partesCorpo:value}).map(x=>BODY_AREAS.find(a=>a[0]===x)?.[1]||x).join(", ")||"—";return ["status","gravidade","prioridade"].includes(key)?pill(value):["data","validade","prazo"].includes(key)?date(value):escape(value||"—");}
-function rows(section){let a=sorted(data[section]);if(search){let q=search.toLowerCase();a=a.filter(r=>Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)));}if(statusFilter)a=a.filter(r=>r.status===statusFilter);return a.map(r=>'<tr>'+display[section].map(k=>'<td>'+(k==="titulo"?'<strong>'+cell(k,r[k])+'</strong>':cell(k,k==="hhtTreinamento"?trainingHours(r):r[k]))+'</td>').join("")+'<td><div class="table-row-actions">'+(["incidentes","treinamentos"].includes(section)?'<button type="button" title="'+(section==="incidentes"?"Visualizar incidente":"Visualizar treinamento")+'" aria-label="'+(section==="incidentes"?"Visualizar incidente":"Visualizar treinamento")+'" data-action="'+(section==="incidentes"?"view-incident":"view-training")+'" data-id="'+escape(r.id)+'">'+ico("eye")+'</button>':"")+(canWrite()?'<button type="button" title="Editar" data-action="edit" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("edit")+'</button><button type="button" title="Excluir" data-action="delete" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("trash")+'</button>':["incidentes","treinamentos"].includes(section)?"":"Somente leitura")+'</div></td></tr>').join("");}
-function listing(section){let states=[...new Set(data[section].map(r=>r.status).filter(Boolean))];return intro(names[section],descriptions[section],(section==="inspecoes"?'<a class="btn btn-primary" href="./inspecao-campo/index.html">'+ico("clipboard-check")+'Formulário de campo</a>':"")+button("Exportar CSV","download","export-"+section)+renderModuleImporterButton(section,role)+(section==="incidentes"?renderSpreadsheetButton(role)+renderAccidentImportButton(role):"")+(canWrite()?button("Novo registro","plus","new-"+section,"btn-primary"):""))+banner()+(section==="treinamentos"?renderTrainingHours(data.treinamentos):"")+'<article class="card table-card"><div class="table-toolbar"><div><h2>Registros cadastrados</h2><p class="subtitle">'+count(section)+' registro(s) no total</p></div><div class="table-actions"><label class="search-box">'+ico("search")+'<input id="table-search" autocomplete="off" placeholder="Buscar registros..." value="'+escape(search)+'"></label><select class="filter-select" id="table-filter"><option value="">Todos os status</option>'+states.map(s=>'<option value="'+escape(s)+'" '+(s===statusFilter?"selected":"")+'>'+escape(s)+'</option>').join("")+'</select></div></div><div class="table-scroll"><table class="data-table"><thead><tr>'+display[section].map(k=>'<th>'+escape(specs[section].find(s=>s[0]===k)?.[1]||(k==="partesCorpo"?"Regiões atingidas":k==="hhtTreinamento"?"HHT":k))+'</th>').join("")+'<th>Ações</th></tr></thead><tbody id="table-body">'+rows(section)+'</tbody></table></div><div class="empty-state" id="empty-filter" '+(rows(section)?"hidden":"")+'>'+ico("search")+'<strong>Nenhum resultado</strong><p>Altere os filtros ou crie um registro.</p></div></article>';}
+function rows(section){let a=sorted(data[section]);if(search){let q=search.toLowerCase();a=a.filter(r=>Object.values(r).some(v=>String(v??"").toLowerCase().includes(q)));}if(statusFilter)a=a.filter(r=>r.status===statusFilter);return a.map(r=>'<tr>'+display[section].map(k=>'<td>'+(k==="titulo"?'<strong>'+cell(k,r[k])+'</strong>':cell(k,k==="hhtTreinamento"?trainingHours(r):r[k]))+'</td>').join("")+'<td><div class="table-row-actions">'+(section==="inspecoes"&&r.origem==="formulario-campo"?'<button type="button" title="Visualizar inspeção de campo" aria-label="Visualizar inspeção de campo" data-action="view-field" data-id="'+escape(r.id)+'">'+ico("eye")+'</button>':["incidentes","treinamentos"].includes(section)?'<button type="button" title="'+(section==="incidentes"?"Visualizar incidente":"Visualizar treinamento")+'" aria-label="'+(section==="incidentes"?"Visualizar incidente":"Visualizar treinamento")+'" data-action="'+(section==="incidentes"?"view-incident":"view-training")+'" data-id="'+escape(r.id)+'">'+ico("eye")+'</button>':"")+(section==="inspecoes"&&r.origem==="formulario-campo"?"":canWrite()?'<button type="button" title="Editar" data-action="edit" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("edit")+'</button><button type="button" title="Excluir" data-action="delete" data-section="'+section+'" data-id="'+escape(r.id)+'">'+ico("trash")+'</button>':["incidentes","treinamentos"].includes(section)?"":"Somente leitura")+'</div></td></tr>').join("");}
+function listing(section){let states=[...new Set(data[section].map(r=>r.status).filter(Boolean))];return intro(names[section],descriptions[section],(section==="inspecoes"&&canWrite()?button("Gerar link de inspeção","clipboard-check","field-invite","btn-primary"):"")+button("Exportar CSV","download","export-"+section)+renderModuleImporterButton(section,role)+(section==="incidentes"?renderSpreadsheetButton(role)+renderAccidentImportButton(role):"")+(canWrite()?button("Novo registro","plus","new-"+section,"btn-primary"):""))+banner()+(section==="treinamentos"?renderTrainingHours(data.treinamentos):"")+'<article class="card table-card"><div class="table-toolbar"><div><h2>Registros cadastrados</h2><p class="subtitle">'+count(section)+' registro(s) no total</p></div><div class="table-actions"><label class="search-box">'+ico("search")+'<input id="table-search" autocomplete="off" placeholder="Buscar registros..." value="'+escape(search)+'"></label><select class="filter-select" id="table-filter"><option value="">Todos os status</option>'+states.map(s=>'<option value="'+escape(s)+'" '+(s===statusFilter?"selected":"")+'>'+escape(s)+'</option>').join("")+'</select></div></div><div class="table-scroll"><table class="data-table"><thead><tr>'+display[section].map(k=>'<th>'+escape(specs[section].find(s=>s[0]===k)?.[1]||(k==="partesCorpo"?"Regiões atingidas":k==="hhtTreinamento"?"HHT":k))+'</th>').join("")+'<th>Ações</th></tr></thead><tbody id="table-body">'+rows(section)+'</tbody></table></div><div class="empty-state" id="empty-filter" '+(rows(section)?"hidden":"")+'>'+ico("search")+'<strong>Nenhum resultado</strong><p>Altere os filtros ou crie um registro.</p></div></article>';}
 function reports(){return intro("Relatórios","Exporte os dados para auditorias e acompanhamento gerencial.",button("Exportar tudo","download","export-all","btn-primary")+renderImportHubButton(role))+banner()+'<div class="report-callout">'+ico("shield-check")+'<span>Verifique os dados e documentos originais antes de usá-los como evidência normativa.</span></div><div class="report-grid">'+keys.map(k=>'<article class="card report-box"><span class="kpi-icon ic-blue">'+ico("file-text")+'</span><h3>'+escape(names[k])+'</h3><p>'+escape(descriptions[k])+'</p><p class="report-total"><strong>'+count(k)+'</strong> registros cadastrados</p>'+button("Baixar CSV","download","export-"+k)+'</article>').join("")+'</div>';}
 
 function updateGate(){
@@ -215,6 +236,7 @@ async function refresh(version=sessionVersion){
  if(!expectedUid||auth.currentUser?.uid!==expectedUid||version!==sessionVersion)throw Error("Sessão expirada.");
  const entries=await Promise.all([...keys,"agendaSst"].map(async k=>{
   const snap=await getDocs(collection(db,k));
+  if(k==="inspecoes")return [k,fieldList(snap)];
   return [k,snap.docs.map(record=>{const row={...record.data(),id:record.id};if(k==="incidentes"){if(row.status!==undefined)row.status=normalizeIncidentStatus(row.status);if(!row.setor&&row.ghe)row.setor=row.ghe;const result=withPgrGhe(row);if(result.setor)result.setor=sectorLabel(result.setor);return result;}return row;})];
  }));
  if(auth.currentUser?.uid!==expectedUid||version!==sessionVersion)return;
@@ -222,6 +244,7 @@ async function refresh(version=sessionVersion){
  if(auth.currentUser?.uid!==expectedUid||version!==sessionVersion){clearLibrary();return;}
  data=Object.fromEntries(entries);
  mode="cloud";
+ followFieldList();
  if(role==="admin")await loadUserAdmin();
  render();
 }
@@ -314,6 +337,8 @@ setupUserAdmin({db,auth,getCtx:()=>({mode,user,role}),toast,rerender:render,
  }
 });
 async function bootstrap(currentUser){
+ stopFieldList?.();stopFieldList=null;
+ document.querySelectorAll("dialog.field-inspection[open]").forEach(dialog=>dialog.close());
  const version=++sessionVersion;
  clearLibrary();
  clearPgrIndicators();
@@ -359,6 +384,7 @@ async function bootstrap(currentUser){
  }
 }
 onAuthStateChanged(auth,bootstrap,err=>{
+ stopFieldList?.();stopFieldList=null;
  console.error("Falha ao validar sessão Firebase",err);
  ++sessionVersion;
  user=null;role="leitura";mode="error";
@@ -367,7 +393,7 @@ onAuthStateChanged(auth,bootstrap,err=>{
  render();
 });
 
-document.addEventListener("click",ev=>{let el=ev.target.closest("[data-action]");if(!el)return;let act=el.dataset.action;if(act==="login")$("#auth-dialog").showModal();else if(act.startsWith("new-"))openForm(act.slice(4));else if(act==="view-incident")openIncidentDetails(el.dataset.id);else if(act==="view-training")openTrainingDetails(el.dataset.id);else if(act==="edit")openForm(el.dataset.section,el.dataset.id);else if(act==="delete")remove(el.dataset.section,el.dataset.id);else if(act.startsWith("export-"))act==="export-all"?exportAll():exportCsv(act.slice(7));});
+document.addEventListener("click",ev=>{let el=ev.target.closest("[data-action]");if(!el)return;let act=el.dataset.action;if(act==="login")$("#auth-dialog").showModal();else if(act.startsWith("new-"))openForm(act.slice(4));else if(act==="field-invite")openFieldInvite(db,canWrite,el);else if(act==="view-field")openFieldDetails(data.inspecoes.find(row=>row.id===el.dataset.id));else if(act==="view-incident")openIncidentDetails(el.dataset.id);else if(act==="view-training")openTrainingDetails(el.dataset.id);else if(act==="edit")openForm(el.dataset.section,el.dataset.id);else if(act==="delete")remove(el.dataset.section,el.dataset.id);else if(act.startsWith("export-"))act==="export-all"?exportAll():exportCsv(act.slice(7));});
 function filterRows(){if(!keys.includes(current))return;let contents=rows(current);$("#table-body").innerHTML=contents;$("#empty-filter").hidden=!!contents;}
 document.addEventListener("input",ev=>{if(ev.target.id==="table-search"){search=ev.target.value;filterRows();}});
 document.addEventListener("change",ev=>{if(ev.target.id==="table-filter"){statusFilter=ev.target.value;filterRows();}});

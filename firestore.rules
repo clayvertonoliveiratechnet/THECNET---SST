@@ -102,6 +102,67 @@ service cloud.firestore {
         && request.resource.data.hashAssinatura.matches('^[a-f0-9]{64}$');
       allow delete: if false;
     }
+    // O convite não contém dados pessoais. Respostas e assinaturas só são lidas por membros do SST.
+    function fieldToken(id) {
+      return id.matches('^[a-f0-9]{48}$');
+    }
+    function fieldInvitePath(id) {
+      return /databases/$(database)/documents/inspecaoCampoConvites/$(id);
+    }
+    function fieldRowPath(id) {
+      return /databases/$(database)/documents/inspecoes/$(id);
+    }
+    function boundedText(value, lo, hi) {
+      return value is string && value.size() >= lo && value.size() <= hi
+        && (lo == 0 || value.matches('(?s).*[^\\s].*'));
+    }
+    function validFieldRow(d) {
+      let states = [d.checks.epi,d.checks.epc,d.checks.ferramentas,d.checks.veiculo,d.checks.altura,d.checks.eletrica,d.checks.local,d.checks.orientacao];
+      let keys = ['origem','tipo','setor','titulo','data','unidade','responsavel','equipe','os','atividade',
+        'descricao','checks','signature','aceite','status','protocolo','criadoEm'];
+      return d.keys().hasOnly(keys) && d.keys().hasAll(keys)
+        && d.origem == 'formulario-campo' && d.tipo == 'Campo' && d.setor == 'Campo'
+        && boundedText(d.titulo,1,140) && boundedText(d.unidade,1,100) && boundedText(d.responsavel,1,120)
+        && boundedText(d.equipe,0,100) && boundedText(d.os,0,60) && boundedText(d.descricao,0,1400)
+        && d.data is string && d.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.atividade in ['Instalação','Manutenção','Construção / MDU','Vistoria','Outra']
+        && d.checks.keys().hasOnly(['epi','epc','ferramentas','veiculo','altura','eletrica','local','orientacao'])
+        && states.hasOnly(['C','NC','NA'])
+        && (!('NC' in states) || boundedText(d.descricao,1,1400))
+        && d.status == ('NC' in states ? 'Não conforme' : ('C' in states ? 'Conforme' : 'Pendente'))
+        && d.aceite == true && d.criadoEm == request.time
+        && d.signature is string && d.signature.size() >= 200 && d.signature.size() <= 120000
+        && d.signature.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$');
+    }
+    function consumeFieldInvite(id) {
+      let r = get(fieldInvitePath(id)).data;
+      let next = getAfter(fieldInvitePath(id)).data;
+      return r.protocolo == null && r.enviadoEm == null
+        && r.criadoEm + duration.value(72,'h') > request.time
+        && next.enviadoEm == request.time && next.protocolo == request.resource.data.protocolo;
+    }
+    match /inspecaoCampoConvites/{id} {
+      allow get: if fieldToken(id);
+      allow list: if manager();
+      allow create: if manager() && fieldToken(id)
+        && request.resource.data.keys().hasOnly(['criadoEm','enviadoEm','protocolo'])
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.enviadoEm == null && request.resource.data.protocolo == null;
+      allow update: if fieldToken(id)
+        && resource.data.enviadoEm == null && resource.data.protocolo == null
+        && resource.data.criadoEm + duration.value(72,'h') > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enviadoEm','protocolo'])
+        && request.resource.data.enviadoEm == request.time
+        && request.resource.data.protocolo is string
+        && request.resource.data.protocolo.matches('^SST-[A-F0-9]{12}$')
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo';
+    }
+    match /inspecoes/{id} {
+      allow create: if fieldToken(id) && consumeFieldInvite(id) && validFieldRow(request.resource.data);
+    }
     match /importacoesPlanilhas/{id} {
       allow get, list, create: if admin();
       allow update, delete: if false;
@@ -109,8 +170,13 @@ service cloud.firestore {
     match /{collection}/{docId} {
       allow read: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && member();
       allow create: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst']
-        && manager() && request.resource.data.keys().hasAll(['titulo', 'criadoEm']);
-      allow update, delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager();
+        && manager() && request.resource.data.keys().hasAll(['titulo', 'criadoEm'])
+        && (collection != 'inspecoes' || request.resource.data.get('origem', '') != 'formulario-campo');
+      allow update: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
+        && (collection != 'inspecoes' || (resource.data.get('origem', '') != 'formulario-campo'
+          && request.resource.data.get('origem', '') != 'formulario-campo'));
+      allow delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
+        && (collection != 'inspecoes' || resource.data.get('origem', '') != 'formulario-campo');
     }
   }
 }

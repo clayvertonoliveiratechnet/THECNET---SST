@@ -3,18 +3,19 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com; style-src 'self'; img-src 'self' data:; connect-src https://firestore.googleapis.com; form-action 'none'; object-src 'none'; base-uri 'none'">
 <meta name="theme-color" content="#951827">
 <title>Inspeção de campo | TechNET SST</title>
 <link rel="stylesheet" href="./style.css">
-<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203"></script>
+<script src="../vendor/pdf-lib.min.js" defer></script><script type="module" src="./app.js?v=20261203-envio"></script>
 </head>
 <body>
 <header class="brand"><div class="shell"><img src="../brand/logo-horizontal.svg" width="131" height="38" alt="TechNET"><span>Segurança do Trabalho</span></div></header>
 <main class="shell">
-<section class="hero"><p>TECHNET SST <span>•</span> FORMULÁRIO DE CAMPO</p><h1>Inspeção de campo</h1><div>Identifique a atividade, preencha o checklist e assine na tela para baixar o comprovante em PDF.</div></section>
-<div class="strip"><strong>Sem cadastro</strong><span>Os dados ficam no aparelho. Ao concluir, baixe o PDF e entregue ao responsável de SST.</span></div>
-<form id="inspection" method="dialog">
+<section class="hero"><p>TECHNET SST <span>•</span> FORMULÁRIO DE CAMPO</p><h1>Inspeção de campo</h1><div>Identifique a atividade, preencha o checklist e assine na tela para enviar a inspeção ao SST.</div></section>
+<div class="strip"><strong>Sem cadastro</strong><span>O link é individual. Ao enviar, a inspeção entra no SST e você recebe um protocolo.</span></div>
+<section class="panel" id="gate" aria-live="polite"><h2 id="gate-title">Verificando link…</h2><p id="gate-note">Aguarde um instante.</p><button type="button" class="muted" id="gate-retry" hidden>Tentar novamente</button></section>
+<form id="inspection" method="dialog" hidden>
  <section class="panel" aria-labelledby="id-title">
   <h2 id="id-title"><span class="step">1</span> Identificação</h2>
   <div class="fields">
@@ -39,15 +40,22 @@
  </section>
  <section class="panel" aria-labelledby="sign-title">
   <h2 id="sign-title"><span class="step">4</span> Assinatura</h2>
-  <p>Assine com o dedo, caneta ou mouse. A assinatura fica no PDF da inspeção.</p>
+  <p>Assine com o dedo, caneta ou mouse. A assinatura será registrada no SST e incluída no comprovante.</p>
   <div class="pad"><canvas id="signature" width="800" height="290" aria-label="Área para desenhar sua assinatura"></canvas></div>
   <div class="row signature-actions"><button type="button" id="clear" class="muted">Limpar assinatura</button><span id="sign-status" class="hint" aria-live="polite">Ainda não assinada</span></div>
-  <label class="consent"><input type="checkbox" name="aceite" required><span>Confirmo que realizei esta inspeção e concordo em registrar minha assinatura eletrônica neste comprovante.</span></label>
+  <label class="consent"><input type="checkbox" name="aceite" required><span>Confirmo que realizei esta inspeção e concordo em registrar minha assinatura eletrônica no SST.</span></label>
   <p class="hint">Assinatura eletrônica simples, sem certificado ICP-Brasil.</p>
  </section>
- <div class="finish"><button type="button" id="finish" class="primary" disabled>Concluir e baixar PDF</button><p id="feedback" role="status" aria-live="polite"></p></div>
+ <div class="finish"><button type="submit" id="finish" class="primary" disabled>Enviar inspeção</button><p id="feedback" role="status" aria-live="polite"></p></div>
 </form>
-<noscript><p>Ative o JavaScript para assinar e gerar o PDF no seu aparelho.</p></noscript>
+<section class="panel receipt" id="receipt" aria-labelledby="receipt-title" hidden>
+ <h2 id="receipt-title" tabindex="-1">Inspeção enviada</h2>
+ <p>O registro já está disponível na aba Inspeções do SST. Você pode fechar esta página.</p>
+ <p>Protocolo: <strong id="receipt-code"></strong></p>
+ <button type="button" id="download-receipt" class="muted" hidden>Baixar comprovante em PDF</button>
+ <p id="receipt-info" role="status"></p>
+</section>
+<noscript><p>Ative o JavaScript para preencher e enviar a inspeção.</p></noscript>
 <footer>TECHNET SST <span>·</span> Controle de inspeções <span>·</span> <a href="../#inspecoes">Voltar ao SST</a></footer>
 </main>
 </body></html>

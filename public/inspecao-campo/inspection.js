@@ -57,7 +57,7 @@ export async function makePdf(P,row){
    text('TECHNET SST',left,height-31,10,bold,palette.white);
    text('Inspeção de campo',left,height-58,23,bold,palette.white);
    y=height-108;
-   text('Referência local: '+row.code,left,y,9,bold,palette.muted);y-=23;
+   text('Protocolo SST: '+row.code,left,y,9,bold,palette.muted);y-=23;
  }
  function ensure(heightNeeded){if(y-heightNeeded<60)pageStart();}
  function heading(value){ensure(36);text(value,left,y,13,bold,palette.red);y-=15;page.drawLine({start:{x:left,y},end:{x:right,y},thickness:.65,color:palette.line});y-=17;}
@@ -84,7 +84,7 @@ export async function makePdf(P,row){
  page.drawImage(img,{x:left+10,y:y-82,width:dims.width,height:dims.height});
  y-=103;
  block('Responsável: '+row.responsavel,{font:bold});
- block('Confirmação registrada no dispositivo: '+row.localTime,{size:9,step:14});
+ block('Confirmação de envio: '+row.localTime,{size:9,step:14});
  block('Aceite declarado pelo responsável. Sem certificado ICP-Brasil.',{size:9,step:14});
  const pages=report.getPages();
  for(let i=0;i<pages.length;i++){
