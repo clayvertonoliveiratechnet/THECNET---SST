@@ -1,3 +1,4 @@
+import {readPdfParticipants,chooseSignatureBoxes} from "./assinaturas-pdf.js?v=20261211-flex";
 import {collection,doc,getDocs,writeBatch,updateDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 let env=null,sessions=[],invites=[],selected=null,busy=false,pdfPromise=null;
 const $=s=>document.querySelector(s);
@@ -23,7 +24,7 @@ export async function loadSignatureSessions(){
 }
 export function clearSignatureSessions(){sessions=[];selected=null;invites=[];}
 export function renderSignaturePage(){
- return '<section class="page-intro"><div><span class="eyebrow">PRESENÇA DIGITAL · SST</span><h1>Assinaturas eletrônicas</h1><p class="subtitle">Listas de treinamento, DDS, instruções e comprovantes de participação.</p></div><div class="page-actions">'+(valid()?'<button class="btn btn-primary" data-sig-action="new">Criar lista / importar Excel</button>':"")+'</div></section>'+
+ return '<section class="page-intro"><div><span class="eyebrow">PRESENÇA DIGITAL · SST</span><h1>Assinaturas eletrônicas</h1><p class="subtitle">Listas de treinamento, DDS, instruções e comprovantes de participação.</p></div><div class="page-actions">'+(valid()?'<button class="btn btn-primary" data-sig-action="new">Criar lista / importar PDF ou Excel</button>':"")+'</div></section>'+
  '<article class="card sign-info"><strong>Fluxo individual e rastreável</strong><p>Cada participante recebe um link particular para assinar. O sistema registra a representação gráfica, aceite e horário. Assinatura eletrônica simples, sem certificado ICP-Brasil.</p></article>'+
  '<div class="sign-sessions">'+(sessions.length?sessions.map(s=>'<article class="card sign-session"><div class="sign-session-top"><span class="eyebrow">'+esc(s.referencia||"SST")+'</span><span class="status status-green">'+esc(s.status||"Aberta")+'</span></div><h3>'+esc(s.titulo)+'</h3><p>'+esc(s.tema)+'</p><small>'+date(s.data)+' · '+esc(s.unidade)+' · '+Number(s.quantidade||0)+' convidados</small><button class="btn btn-primary" data-sig-action="manage" data-id="'+esc(s.id)+'">Gerenciar assinaturas</button></article>').join(""):'<div class="card sign-empty">Nenhuma lista de assinaturas cadastrada.</div>')+'</div>';
 }
@@ -43,6 +44,7 @@ export function setupSignatureManager(options){
   else if(a==="pdf")await pdfExport(false);
   else if(a==="stamp")await pdfExport(true);
   else if(a==="use-evidence")fillEvidence($("#sig-from-evidence")?.value);
+  else if(a==="import-pdf")await importPdfNames();
  });
  $("#sig-create-dialog").addEventListener("submit",saveSession);
  $("#sig-create-dialog").addEventListener("change",async e=>{if(e.target.id==="sig-list-input")await readNamesFile(e.target.files?.[0]);});
@@ -60,7 +62,7 @@ function showCreate(){
  '<label class="wide">Participantes (Nome; Função, um por linha) *<textarea id="sig-participants" name="participantes" rows="7" placeholder="Maria Silva; Supervisora&#10;João Santos; Técnico"></textarea></label>'+
  '<label class="wide">Importar participantes em Excel / CSV<input id="sig-list-input" type="file" accept=".xlsx,.xls,.csv"></label>'+
  (items.length?'<label class="wide">Usar lista de uma evidência<select id="sig-from-evidence"><option value="">Selecione</option>'+items.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.titulo)+'</option>').join("")+'</select></label><div class="wide"><button type="button" class="btn btn-muted" data-sig-action="use-evidence">Preencher participantes</button></div>':"")+
- '<label class="wide">PDF original (opcional, para carimbo na exportação)<input id="sig-source" type="file" accept="application/pdf,.pdf"><small>O original não é armazenado. O sistema conserva seu hash e solicita o arquivo novamente para carimbar.</small></label>'+
+ '<label class="wide">PDF original (opcional, para carimbo na exportação)<input id="sig-source" type="file" accept="application/pdf,.pdf"><small>Selecione o PDF da lista. O original não é armazenado; o hash garante a correspondência na exportação.</small></label><div class="wide"><button type="button" class="btn btn-muted" data-sig-action="import-pdf">Importar participantes do PDF</button><small> Confira os nomes extraídos antes de criar os links.</small></div>'+
  '</div><p id="sig-create-status" role="status"></p><div class="dialog-footer"><button type="button" class="btn btn-muted" data-sig-action="close-create">Cancelar</button><button class="btn btn-primary" type="submit" id="sig-create-submit">Criar links individuais</button></div></form>';
  $("#sig-create-dialog").showModal();
 }
@@ -72,6 +74,14 @@ function fillEvidence(id){
  ];
  $("#sig-participants").value=participants(list.map(x=>x.nome+";"+x.funcao).join("\n")).map(x=>x.nome+"; "+x.funcao).join("\n");
  $("#sig-create-status").textContent=list.length+" pessoas carregadas. Confira antes de criar.";
+}
+async function importPdfNames(){
+ const file=$("#sig-source")?.files[0],feedback=$("#sig-create-status");
+ if(!file){feedback.textContent="Selecione o PDF original primeiro.";return;}
+ if(busy)return;busy=true;$("#sig-create-submit").disabled=true;
+ try{feedback.textContent="Lendo tabela de presença…";const rows=await readPdfParticipants(file);if(!rows.length)throw Error("Tabela não reconhecida. Informe os participantes manualmente ou importe Excel.");const field=$("#sig-participants");if(field.value.trim()&&!confirm("Substituir a lista atual pelos participantes encontrados no PDF?")){feedback.textContent="Lista mantida.";return;}field.value=rows.map(r=>r.nome+"; "+r.funcao).join("\n");feedback.textContent=rows.length+" participantes encontrados. Confira nomes e funções antes de criar os links.";}
+ catch(e){feedback.textContent="Não foi possível importar: "+e.message;}
+ finally{busy=false;$("#sig-create-submit").disabled=false;}
 }
 async function readNamesFile(file){
  if(!file)return;try{
@@ -122,7 +132,7 @@ async function manage(id){
   '<div class="sign-table-scroll"><table class="lib-table"><thead><tr><th>#</th><th>Participante</th><th>Status</th><th>Link</th></tr></thead><tbody>'+
   invites.map(x=>'<tr><td>'+x.ordem+'</td><td><strong>'+esc(x.nome)+'</strong><small>'+esc(x.funcao)+'</small></td><td><span class="status status-'+(x.assinadoEm?"green":"yellow")+'">'+(x.assinadoEm?"Assinado":"Pendente")+'</span></td><td><button type="button" class="btn btn-muted" data-sig-action="copy" data-token="'+esc(x.id)+'">Copiar link</button></td></tr>').join("")+
   '</tbody></table></div><div class="sign-report-actions"><button type="button" class="btn btn-muted" data-sig-action="refresh">Atualizar status</button><button type="button" class="btn btn-primary" data-sig-action="pdf">Baixar PDF consolidado</button>'+(s.status==="Aberta"?'<button type="button" class="btn btn-muted" data-sig-action="close-session">Encerrar coleta</button>':"")+'</div>'+
-  '<div class="sign-report-actions"><label>PDF original (opcional)<input id="sig-original" type="file" accept="application/pdf,.pdf"></label><button type="button" class="btn btn-muted" data-sig-action="stamp">Carimbar PDF original</button></div>'+
+  '<div class="sign-report-actions"><label>PDF original (opcional)<input id="sig-original" type="file" accept="application/pdf,.pdf"></label><button type="button" class="btn btn-muted" data-sig-action="stamp">Posicionar assinaturas no PDF</button></div>'+
   '<p id="sig-manager-status" role="status">Os links são individuais e devem ser encaminhados apenas aos destinatários. Assinaturas registradas não podem ser substituídas.</p>';
  }catch(err){console.error("Carregar convites",err);modal.innerHTML='<h2>Falha ao carregar convites</h2><p>Verifique suas permissões.</p><button type="button" class="btn btn-muted" data-sig-action="close-manage">Fechar</button>';}
 }
@@ -145,21 +155,26 @@ async function copyLink(id){
 const print=s=>String(s??"").replace(/[\u2010-\u2015]/g,"-").replace(/[\u2018\u2019]/g,"'");
 const when=s=>s?.toDate?.().toLocaleString("pt-BR")||"Pendente";
 async function pdfExport(stamp){
+ if(busy||!selected||!valid())return;busy=true;
  const feedback=$("#sig-manager-status");feedback.textContent="Gerando PDF…";
  try{
-  if(!pdfPromise)pdfPromise=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="./vendor/pdf-lib.min.js";s.onload=()=>resolve(window.PDFLib);s.onerror=reject;document.head.appendChild(s);});
+  if(!pdfPromise)pdfPromise=new Promise((resolve,reject)=>{const s=document.createElement("script");s.src="./vendor/pdf-lib.min.js";s.onload=()=>window.PDFLib?resolve(window.PDFLib):reject(Error("Biblioteca PDF não disponível."));s.onerror=()=>reject(Error("Falha ao carregar biblioteca PDF."));document.head.appendChild(s);}).catch(e=>{pdfPromise=null;throw e;});
   const P=await pdfPromise,{PDFDocument,StandardFonts,rgb}=P;let doc;
   if(stamp){
    const file=$("#sig-original")?.files[0];if(!file)throw Error("Selecione o PDF original.");
    if(!selected.fonteHash)throw Error("Esta sessão não foi criada com PDF original. Baixe o consolidado.");
    const buffer=await file.arrayBuffer();if(await digest(buffer)!==selected.fonteHash)throw Error("PDF diferente do original: hash não confere.");
    doc=await PDFDocument.load(buffer);
-   if(doc.getPageCount()!==2||invites.length>30||!String(selected.fonteNome).includes("NR01"))throw Error("O carimbo no modelo TECHNET NR01 exige exatamente duas páginas e até 30 pessoas.");
-   for(const r of invites){
-    if(!r.assinadoEm||!r.assinaturaData)continue;
-    const page=doc.getPage(r.ordem<=9?0:1),top=r.ordem<=9?548+(r.ordem-1)*25.08:62+(r.ordem-10)*25.08;
-    const image=await doc.embedPng(r.assinaturaData);
-    page.drawImage(image,{x:421,y:page.getHeight()-top-19,width:127,height:19});
+   const snapshot=selected.id,people=[...invites];
+   const boxes=await chooseSignatureBoxes(buffer,people);
+   if(!boxes){feedback.textContent="Posicionamento cancelado.";return;}
+   if(!valid()||selected?.id!==snapshot)throw Error("Sessão alterada. Reabra a lista.");
+   for(const b of boxes){
+    const r=people.find(p=>p.id===b.id);if(!r?.assinadoEm||!r.assinaturaData)throw Error("Assinatura não localizada.");
+    const page=doc.getPage(b.page),image=await doc.embedPng(r.assinaturaData);
+    const scale=Math.min(b.width/image.width,b.height/image.height),w=image.width*scale,h=image.height*scale,t=b.angle*Math.PI/180;
+    const dx=(b.width-w)/2,dy=(b.height-h)/2;
+    page.drawImage(image,{x:b.x+dx*Math.cos(t)-dy*Math.sin(t),y:b.y+dx*Math.sin(t)+dy*Math.cos(t),width:w,height:h,rotate:P.degrees(b.angle)});
    }
   }else{
    doc=await PDFDocument.create();const font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
@@ -192,5 +207,5 @@ async function pdfExport(stamp){
   const buffer=await doc.save(),url=URL.createObjectURL(new Blob([buffer],{type:"application/pdf"}));
   const a=document.createElement("a");a.href=url;a.download="TECHNET_SST_ASSINATURAS_"+(selected.referencia||selected.data||"lista").replace(/[^a-z0-9-]/gi,"_")+(stamp?"_ORIGINAL":"")+".pdf";a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
   feedback.textContent="PDF gerado. Arquive a versão final com o controle documental SST.";
- }catch(err){console.error("Exportar PDF",err);feedback.textContent="Erro ao gerar: "+err.message;}
+ }catch(err){console.error("Exportar PDF",err);feedback.textContent="Erro ao gerar: "+err.message;}finally{busy=false;}
 }
