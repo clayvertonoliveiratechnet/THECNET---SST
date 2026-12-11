@@ -57,6 +57,705 @@ service cloud.firestore {
     }
     // As sessoes e convites sao privados. Links de 192 bits permitem SOMENTE
     // consultar seu proprio convite e registrar uma unica assinatura.
+    // Cadastro pessoal de assinatura; ninguém pode ler ou reutilizar o perfil de outro usuário.
+    match /assinaturaPerfis/{uid} {
+      allow get, delete: if manager() && request.auth.uid == uid;
+      allow create, update: if manager() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['nome','cargo','registro','imagem','atualizadoEm'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 3 && request.resource.data.nome.size() <= 120
+        && request.resource.data.cargo is string && request.resource.data.cargo.size() > 0 && request.resource.data.cargo.size() <= 110
+        && request.resource.data.registro is string && request.resource.data.registro.size() <= 80
+        && request.resource.data.imagem is string && request.resource.data.imagem.size() > 200 && request.resource.data.imagem.size() <= 200000
+        && request.resource.data.imagem.matches('^data:image/png;base64,[A-Za-z0-9+/=]+
+      allow get, list: if member();
+      allow create: if manager()
+        && request.resource.data.keys().hasAll(['titulo','tema','data','quantidade','status','criadoPor'])
+        && request.resource.data.status == 'Aberta'
+        && request.resource.data.quantidade is int
+        && request.resource.data.quantidade > 0
+        && request.resource.data.quantidade <= 100
+        && request.resource.data.criadoPor == request.auth.uid;
+      allow update: if manager()
+        && resource.data.status == 'Aberta'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','encerradoEm'])
+        && request.resource.data.status == 'Encerrada'
+        && request.resource.data.encerradoEm == request.time;
+      allow delete: if false;
+    }
+    match /assinaturaConvites/{token} {
+      allow get: if token.matches('^[a-f0-9]{48}$');
+      allow list: if manager();
+      allow create: if manager()
+        && token.matches('^[a-f0-9]{48}$')
+        && request.resource.data.keys().hasAll(['sessaoId','nome','funcao','ordem','assinadoEm','assinaturaData','aceite'])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 3
+        && request.resource.data.nome.size() < 150
+        && request.resource.data.assinadoEm == null
+        && request.resource.data.assinaturaData == null
+        && request.resource.data.aceite == false
+        && request.resource.data.sessaoId is string
+        && request.resource.data.sessaoId.size() > 10;
+      allow update: if token.matches('^[a-f0-9]{48}$')
+        && resource.data.assinadoEm == null
+        && get(/databases/$(database)/documents/assinaturaSessoes/$(resource.data.sessaoId)).data.status == 'Aberta'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assinadoEm','assinaturaData','assinaturaNome','hashAssinatura','aceite'])
+        && request.resource.data.assinadoEm == request.time
+        && request.resource.data.assinaturaNome == resource.data.nome
+        && request.resource.data.aceite == true
+        && request.resource.data.assinaturaData is string
+        && request.resource.data.assinaturaData.size() > 200
+        && request.resource.data.assinaturaData.size() < 75000
+        && request.resource.data.assinaturaData.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.hashAssinatura is string
+        && request.resource.data.hashAssinatura.matches('^[a-f0-9]{64}$');
+      allow delete: if false;
+    }
+    // O convite não contém dados pessoais. Respostas e assinaturas só são lidas por membros do SST.
+    function fieldToken(id) {
+      return id.matches('^[a-f0-9]{48}$');
+    }
+    function fieldInvitePath(id) {
+      return /databases/$(database)/documents/inspecaoCampoConvites/$(id);
+    }
+    function fieldRowPath(id) {
+      return /databases/$(database)/documents/inspecoes/$(id);
+    }
+    function boundedText(value, lo, hi) {
+      return value is string && value.size() >= lo && value.size() <= hi
+        && (lo == 0 || value.matches('(?s).*[^\\s].*'));
+    }
+    function validFieldStates(d, states) {
+      return states.hasOnly(['C','NC','NA'])
+        && (!('NC' in states) || boundedText(d.descricao,1,1400));
+    }
+    function validGeneralChecklist(d) {
+      let keys = ['epi','epc','ferramentas','veiculo','altura','eletrica','local','orientacao'];
+      let states = [d.checks.epi,d.checks.epc,d.checks.ferramentas,d.checks.veiculo,d.checks.altura,d.checks.eletrica,d.checks.local,d.checks.orientacao];
+      return !d.keys().hasAny(['equipamento','evidencias'])
+        && d.checks.keys().hasOnly(keys) && validFieldStates(d,states)
+        && d.status == ('NC' in states ? 'Não conforme' : ('C' in states ? 'Conforme' : 'Pendente'));
+    }
+    function validLadderEquipment(e, hasNC, hasC, critical) {
+      let decision = e.classificacao;
+      return e.keys().hasOnly(['comprimento','fabricante','modelo','serie','tombamento','numeroChecklist','ultimoChecklist','encaminhada','refibrada','quantidadeRefibragens','dataManutencao','empresaManutencao','classificacao','necessitaManutencao','responsavelEquipe','responsavelManutencao'])
+        && e.comprimento in ['6 m','9 m']
+        && (boundedText(e.get('serie',''),1,100) || boundedText(e.get('tombamento',''),1,100))
+        && boundedText(e.get('fabricante',''),0,100)
+        && boundedText(e.get('modelo',''),0,100)
+        && boundedText(e.get('serie',''),0,100)
+        && boundedText(e.get('tombamento',''),0,100)
+        && boundedText(e.get('numeroChecklist',''),0,80)
+        && boundedText(e.get('ultimoChecklist',''),0,80)
+        && e.get('encaminhada','') in ['','Sim','Não','Não informado']
+        && e.get('refibrada','') in ['','Sim','Não','Não informado']
+        && e.get('quantidadeRefibragens','').matches('^\\d{0,4}$')
+        && boundedText(e.get('dataManutencao',''),0,10)
+        && boundedText(e.get('empresaManutencao',''),0,120)
+        && boundedText(e.get('responsavelEquipe',''),0,120)
+        && boundedText(e.get('responsavelManutencao',''),0,120)
+        && e.necessitaManutencao in ['Sim','Não']
+        && decision in ['Aprovada – liberada','Reprovada – retirada de uso','Encaminhar para avaliação técnica']
+        && (!critical || decision == 'Reprovada – retirada de uso')
+        && (decision != 'Aprovada – liberada'
+          || (!hasNC && hasC && e.necessitaManutencao == 'Não'));
+    }
+    function validLadderEvidence(e) {
+      return e is string && e.size() <= 9000
+        && e.matches('^\\{(?:"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*"(?:,"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*")*)?\\}$');
+    }
+    function validLadderChecklist(d) {
+      let hasNC = d.checks.matches('.*N.*');
+      let hasC = d.checks.matches('.*C.*');
+      let critical = d.checks.matches('^(?:|.{1}|.{2}|.{4}|.{7}|.{8}|.{9}|.{13}|.{14}|.{15}|.{16}|.{22})N.*$');
+      let decision = d.equipamento.classificacao;
+      return d.checks.matches('^[CNX]{33}$')
+        && (!hasNC || boundedText(d.descricao,1,1400))
+        && validLadderEquipment(d.equipamento,hasNC,hasC,critical)
+        && validLadderEvidence(d.evidencias)
+        && d.status == (decision == 'Reprovada – retirada de uso' || hasNC ? 'Não conforme'
+          : (decision == 'Aprovada – liberada' ? 'Conforme' : 'Pendente'));
+    }
+    function validFieldRow(d) {
+      let keys = ['origem','tipo','setor','titulo','data','unidade','responsavel','equipe','os','atividade',
+        'descricao','checks','signature','aceite','status','protocolo','criadoEm'];
+      return d.keys().hasOnly(keys.concat(["linkCampo","equipamento","evidencias"])) && d.keys().hasAll(keys)
+        && d.origem == 'formulario-campo' && d.tipo in ['Campo','Escada'] && d.setor == 'Campo'
+        && boundedText(d.titulo,1,140) && boundedText(d.unidade,1,100) && boundedText(d.responsavel,1,120)
+        && boundedText(d.equipe,0,100) && boundedText(d.os,0,60) && boundedText(d.descricao,0,1400)
+        && d.data is string && d.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.atividade in ['Instalação','Manutenção','Construção / MDU','Vistoria','Outra']
+        && (d.tipo == 'Escada' ? validLadderChecklist(d) : validGeneralChecklist(d))
+        && d.aceite == true && d.criadoEm == request.time
+        && d.signature is string && d.signature.size() >= 200 && d.signature.size() <= 120000
+        && d.signature.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$');
+    }
+    function consumeFieldInvite(id) {
+      let r = get(fieldInvitePath(id)).data;
+      let next = getAfter(fieldInvitePath(id)).data;
+      return r.protocolo == null && r.enviadoEm == null
+        && r.criadoEm + duration.value(72,'h') > request.time
+        && next.enviadoEm == request.time && next.protocolo == request.resource.data.protocolo;
+    }
+    match /inspecaoCampoConvites/{id} {
+      allow get: if fieldToken(id);
+      allow list: if manager();
+      allow create: if manager() && fieldToken(id)
+        && request.resource.data.keys().hasOnly(['criadoEm','enviadoEm','protocolo'])
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.enviadoEm == null && request.resource.data.protocolo == null;
+      allow update: if fieldToken(id)
+        && resource.data.enviadoEm == null && resource.data.protocolo == null
+        && resource.data.criadoEm + duration.value(72,'h') > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enviadoEm','protocolo'])
+        && request.resource.data.enviadoEm == request.time
+        && request.resource.data.protocolo is string
+        && request.resource.data.protocolo.matches('^SST-[A-F0-9]{12}$')
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo';
+    }
+    function sharedConfig() {
+      return /databases/$(database)/documents/inspecaoCampoConfig/ativo;
+    }
+    function sharedLinkPath(token) {
+      return /databases/$(database)/documents/inspecaoCampoLinks/$(token);
+    }
+    function fieldReceiptPath(id) {
+      return /databases/$(database)/documents/inspecaoCampoRecibos/$(id);
+    }
+    function activeFieldLink(token) {
+      return token is string && fieldToken(token) && get(sharedConfig()).data.token == token;
+    }
+    function validFieldProtocol(code) {
+      return code is string && code.matches('^SST-[A-F0-9]{12}$');
+    }
+    function validSharedSubmission(id, d) {
+      let after = getAfter(fieldReceiptPath(id)).data;
+      return activeFieldLink(d.linkCampo) && !exists(fieldReceiptPath(id))
+        && after.enviadoEm == request.time && after.protocolo == d.protocolo;
+    }
+    match /inspecaoCampoConfig/ativo {
+      allow get: if manager();
+      allow create, update: if manager()
+        && request.resource.data.keys().hasOnly(['token','atualizadoEm'])
+        && request.resource.data.token is string && fieldToken(request.resource.data.token)
+        && request.resource.data.atualizadoEm == request.time
+        && !exists(sharedLinkPath(request.resource.data.token))
+        && getAfter(sharedLinkPath(request.resource.data.token)).data.criadoEm == request.time;
+    }
+    match /inspecaoCampoLinks/{token} {
+      allow get: if activeFieldLink(token);
+      allow create: if manager() && fieldToken(token)
+        && request.resource.data.keys().hasOnly(['criadoEm'])
+        && request.resource.data.criadoEm == request.time
+        && getAfter(sharedConfig()).data.token == token
+        && getAfter(sharedConfig()).data.atualizadoEm == request.time;
+    }
+    // O comprovante público não contém dados pessoais, link nem assinatura.
+    // Continua imutável se o gestor excluir o registro, impedindo reenvios.
+    match /inspecaoCampoRecibos/{id} {
+      allow get: if fieldToken(id);
+      allow create: if fieldToken(id)
+        && request.resource.data.keys().hasOnly(['protocolo','enviadoEm'])
+        && validFieldProtocol(request.resource.data.protocolo)
+        && request.resource.data.enviadoEm == request.time
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo'
+        && activeFieldLink(getAfter(fieldRowPath(id)).data.linkCampo);
+    }
+    match /inspecoes/{id} {
+      allow create: if fieldToken(id) && validFieldRow(request.resource.data)
+        && (request.resource.data.keys().hasAny(['linkCampo'])
+          ? validSharedSubmission(id, request.resource.data)
+          : consumeFieldInvite(id));
+    }
+    match /importacoesPlanilhas/{id} {
+      allow get, list, create: if admin();
+      allow update, delete: if false;
+    }
+    match /{collection}/{docId} {
+      allow read: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && member();
+      allow create: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst']
+        && manager() && request.resource.data.keys().hasAll(['titulo', 'criadoEm'])
+        && (collection != 'inspecoes' || request.resource.data.get('origem', '') != 'formulario-campo');
+      allow update: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
+        && (collection != 'inspecoes' || (resource.data.get('origem', '') != 'formulario-campo'
+          && request.resource.data.get('origem', '') != 'formulario-campo'));
+      allow delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager();
+    }
+  }
+}
+)
+        && request.resource.data.atualizadoEm == request.time;
+    }
+    match /assinaturaSessoes/{sid}/responsaveis/{uid} {
+      function profile() { return get(/databases/$(database)/documents/assinaturaPerfis/$(uid)).data; }
+      function session() { return get(/databases/$(database)/documents/assinaturaSessoes/$(sid)).data; }
+      allow get, list: if manager();
+      allow create: if manager() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','nome','cargo','registro','papel','assinaturaData','hashAssinatura','fonteHash','aceite','assinadoEm'])
+        && request.resource.data.uid == uid
+        && request.resource.data.nome == profile().nome
+        && request.resource.data.cargo == profile().cargo
+        && request.resource.data.registro == profile().registro
+        && request.resource.data.assinaturaData == profile().imagem
+        && request.resource.data.papel in ['Responsável pela equipe','Responsável SST']
+        && request.resource.data.fonteHash is string && request.resource.data.fonteHash.matches('^[a-f0-9]{64}
+      allow get, list: if member();
+      allow create: if manager()
+        && request.resource.data.keys().hasAll(['titulo','tema','data','quantidade','status','criadoPor'])
+        && request.resource.data.status == 'Aberta'
+        && request.resource.data.quantidade is int
+        && request.resource.data.quantidade > 0
+        && request.resource.data.quantidade <= 100
+        && request.resource.data.criadoPor == request.auth.uid;
+      allow update: if manager()
+        && resource.data.status == 'Aberta'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','encerradoEm'])
+        && request.resource.data.status == 'Encerrada'
+        && request.resource.data.encerradoEm == request.time;
+      allow delete: if false;
+    }
+    match /assinaturaConvites/{token} {
+      allow get: if token.matches('^[a-f0-9]{48}$');
+      allow list: if manager();
+      allow create: if manager()
+        && token.matches('^[a-f0-9]{48}$')
+        && request.resource.data.keys().hasAll(['sessaoId','nome','funcao','ordem','assinadoEm','assinaturaData','aceite'])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 3
+        && request.resource.data.nome.size() < 150
+        && request.resource.data.assinadoEm == null
+        && request.resource.data.assinaturaData == null
+        && request.resource.data.aceite == false
+        && request.resource.data.sessaoId is string
+        && request.resource.data.sessaoId.size() > 10;
+      allow update: if token.matches('^[a-f0-9]{48}$')
+        && resource.data.assinadoEm == null
+        && get(/databases/$(database)/documents/assinaturaSessoes/$(resource.data.sessaoId)).data.status == 'Aberta'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assinadoEm','assinaturaData','assinaturaNome','hashAssinatura','aceite'])
+        && request.resource.data.assinadoEm == request.time
+        && request.resource.data.assinaturaNome == resource.data.nome
+        && request.resource.data.aceite == true
+        && request.resource.data.assinaturaData is string
+        && request.resource.data.assinaturaData.size() > 200
+        && request.resource.data.assinaturaData.size() < 75000
+        && request.resource.data.assinaturaData.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.hashAssinatura is string
+        && request.resource.data.hashAssinatura.matches('^[a-f0-9]{64}$');
+      allow delete: if false;
+    }
+    // O convite não contém dados pessoais. Respostas e assinaturas só são lidas por membros do SST.
+    function fieldToken(id) {
+      return id.matches('^[a-f0-9]{48}$');
+    }
+    function fieldInvitePath(id) {
+      return /databases/$(database)/documents/inspecaoCampoConvites/$(id);
+    }
+    function fieldRowPath(id) {
+      return /databases/$(database)/documents/inspecoes/$(id);
+    }
+    function boundedText(value, lo, hi) {
+      return value is string && value.size() >= lo && value.size() <= hi
+        && (lo == 0 || value.matches('(?s).*[^\\s].*'));
+    }
+    function validFieldStates(d, states) {
+      return states.hasOnly(['C','NC','NA'])
+        && (!('NC' in states) || boundedText(d.descricao,1,1400));
+    }
+    function validGeneralChecklist(d) {
+      let keys = ['epi','epc','ferramentas','veiculo','altura','eletrica','local','orientacao'];
+      let states = [d.checks.epi,d.checks.epc,d.checks.ferramentas,d.checks.veiculo,d.checks.altura,d.checks.eletrica,d.checks.local,d.checks.orientacao];
+      return !d.keys().hasAny(['equipamento','evidencias'])
+        && d.checks.keys().hasOnly(keys) && validFieldStates(d,states)
+        && d.status == ('NC' in states ? 'Não conforme' : ('C' in states ? 'Conforme' : 'Pendente'));
+    }
+    function validLadderEquipment(e, hasNC, hasC, critical) {
+      let decision = e.classificacao;
+      return e.keys().hasOnly(['comprimento','fabricante','modelo','serie','tombamento','numeroChecklist','ultimoChecklist','encaminhada','refibrada','quantidadeRefibragens','dataManutencao','empresaManutencao','classificacao','necessitaManutencao','responsavelEquipe','responsavelManutencao'])
+        && e.comprimento in ['6 m','9 m']
+        && (boundedText(e.get('serie',''),1,100) || boundedText(e.get('tombamento',''),1,100))
+        && boundedText(e.get('fabricante',''),0,100)
+        && boundedText(e.get('modelo',''),0,100)
+        && boundedText(e.get('serie',''),0,100)
+        && boundedText(e.get('tombamento',''),0,100)
+        && boundedText(e.get('numeroChecklist',''),0,80)
+        && boundedText(e.get('ultimoChecklist',''),0,80)
+        && e.get('encaminhada','') in ['','Sim','Não','Não informado']
+        && e.get('refibrada','') in ['','Sim','Não','Não informado']
+        && e.get('quantidadeRefibragens','').matches('^\\d{0,4}$')
+        && boundedText(e.get('dataManutencao',''),0,10)
+        && boundedText(e.get('empresaManutencao',''),0,120)
+        && boundedText(e.get('responsavelEquipe',''),0,120)
+        && boundedText(e.get('responsavelManutencao',''),0,120)
+        && e.necessitaManutencao in ['Sim','Não']
+        && decision in ['Aprovada – liberada','Reprovada – retirada de uso','Encaminhar para avaliação técnica']
+        && (!critical || decision == 'Reprovada – retirada de uso')
+        && (decision != 'Aprovada – liberada'
+          || (!hasNC && hasC && e.necessitaManutencao == 'Não'));
+    }
+    function validLadderEvidence(e) {
+      return e is string && e.size() <= 9000
+        && e.matches('^\\{(?:"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*"(?:,"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*")*)?\\}$');
+    }
+    function validLadderChecklist(d) {
+      let hasNC = d.checks.matches('.*N.*');
+      let hasC = d.checks.matches('.*C.*');
+      let critical = d.checks.matches('^(?:|.{1}|.{2}|.{4}|.{7}|.{8}|.{9}|.{13}|.{14}|.{15}|.{16}|.{22})N.*$');
+      let decision = d.equipamento.classificacao;
+      return d.checks.matches('^[CNX]{33}$')
+        && (!hasNC || boundedText(d.descricao,1,1400))
+        && validLadderEquipment(d.equipamento,hasNC,hasC,critical)
+        && validLadderEvidence(d.evidencias)
+        && d.status == (decision == 'Reprovada – retirada de uso' || hasNC ? 'Não conforme'
+          : (decision == 'Aprovada – liberada' ? 'Conforme' : 'Pendente'));
+    }
+    function validFieldRow(d) {
+      let keys = ['origem','tipo','setor','titulo','data','unidade','responsavel','equipe','os','atividade',
+        'descricao','checks','signature','aceite','status','protocolo','criadoEm'];
+      return d.keys().hasOnly(keys.concat(["linkCampo","equipamento","evidencias"])) && d.keys().hasAll(keys)
+        && d.origem == 'formulario-campo' && d.tipo in ['Campo','Escada'] && d.setor == 'Campo'
+        && boundedText(d.titulo,1,140) && boundedText(d.unidade,1,100) && boundedText(d.responsavel,1,120)
+        && boundedText(d.equipe,0,100) && boundedText(d.os,0,60) && boundedText(d.descricao,0,1400)
+        && d.data is string && d.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.atividade in ['Instalação','Manutenção','Construção / MDU','Vistoria','Outra']
+        && (d.tipo == 'Escada' ? validLadderChecklist(d) : validGeneralChecklist(d))
+        && d.aceite == true && d.criadoEm == request.time
+        && d.signature is string && d.signature.size() >= 200 && d.signature.size() <= 120000
+        && d.signature.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$');
+    }
+    function consumeFieldInvite(id) {
+      let r = get(fieldInvitePath(id)).data;
+      let next = getAfter(fieldInvitePath(id)).data;
+      return r.protocolo == null && r.enviadoEm == null
+        && r.criadoEm + duration.value(72,'h') > request.time
+        && next.enviadoEm == request.time && next.protocolo == request.resource.data.protocolo;
+    }
+    match /inspecaoCampoConvites/{id} {
+      allow get: if fieldToken(id);
+      allow list: if manager();
+      allow create: if manager() && fieldToken(id)
+        && request.resource.data.keys().hasOnly(['criadoEm','enviadoEm','protocolo'])
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.enviadoEm == null && request.resource.data.protocolo == null;
+      allow update: if fieldToken(id)
+        && resource.data.enviadoEm == null && resource.data.protocolo == null
+        && resource.data.criadoEm + duration.value(72,'h') > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enviadoEm','protocolo'])
+        && request.resource.data.enviadoEm == request.time
+        && request.resource.data.protocolo is string
+        && request.resource.data.protocolo.matches('^SST-[A-F0-9]{12}$')
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo';
+    }
+    function sharedConfig() {
+      return /databases/$(database)/documents/inspecaoCampoConfig/ativo;
+    }
+    function sharedLinkPath(token) {
+      return /databases/$(database)/documents/inspecaoCampoLinks/$(token);
+    }
+    function fieldReceiptPath(id) {
+      return /databases/$(database)/documents/inspecaoCampoRecibos/$(id);
+    }
+    function activeFieldLink(token) {
+      return token is string && fieldToken(token) && get(sharedConfig()).data.token == token;
+    }
+    function validFieldProtocol(code) {
+      return code is string && code.matches('^SST-[A-F0-9]{12}$');
+    }
+    function validSharedSubmission(id, d) {
+      let after = getAfter(fieldReceiptPath(id)).data;
+      return activeFieldLink(d.linkCampo) && !exists(fieldReceiptPath(id))
+        && after.enviadoEm == request.time && after.protocolo == d.protocolo;
+    }
+    match /inspecaoCampoConfig/ativo {
+      allow get: if manager();
+      allow create, update: if manager()
+        && request.resource.data.keys().hasOnly(['token','atualizadoEm'])
+        && request.resource.data.token is string && fieldToken(request.resource.data.token)
+        && request.resource.data.atualizadoEm == request.time
+        && !exists(sharedLinkPath(request.resource.data.token))
+        && getAfter(sharedLinkPath(request.resource.data.token)).data.criadoEm == request.time;
+    }
+    match /inspecaoCampoLinks/{token} {
+      allow get: if activeFieldLink(token);
+      allow create: if manager() && fieldToken(token)
+        && request.resource.data.keys().hasOnly(['criadoEm'])
+        && request.resource.data.criadoEm == request.time
+        && getAfter(sharedConfig()).data.token == token
+        && getAfter(sharedConfig()).data.atualizadoEm == request.time;
+    }
+    // O comprovante público não contém dados pessoais, link nem assinatura.
+    // Continua imutável se o gestor excluir o registro, impedindo reenvios.
+    match /inspecaoCampoRecibos/{id} {
+      allow get: if fieldToken(id);
+      allow create: if fieldToken(id)
+        && request.resource.data.keys().hasOnly(['protocolo','enviadoEm'])
+        && validFieldProtocol(request.resource.data.protocolo)
+        && request.resource.data.enviadoEm == request.time
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo'
+        && activeFieldLink(getAfter(fieldRowPath(id)).data.linkCampo);
+    }
+    match /inspecoes/{id} {
+      allow create: if fieldToken(id) && validFieldRow(request.resource.data)
+        && (request.resource.data.keys().hasAny(['linkCampo'])
+          ? validSharedSubmission(id, request.resource.data)
+          : consumeFieldInvite(id));
+    }
+    match /importacoesPlanilhas/{id} {
+      allow get, list, create: if admin();
+      allow update, delete: if false;
+    }
+    match /{collection}/{docId} {
+      allow read: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && member();
+      allow create: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst']
+        && manager() && request.resource.data.keys().hasAll(['titulo', 'criadoEm'])
+        && (collection != 'inspecoes' || request.resource.data.get('origem', '') != 'formulario-campo');
+      allow update: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
+        && (collection != 'inspecoes' || (resource.data.get('origem', '') != 'formulario-campo'
+          && request.resource.data.get('origem', '') != 'formulario-campo'));
+      allow delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager();
+    }
+  }
+}
+)
+        && request.resource.data.fonteHash == session().fonteHash
+        && request.resource.data.hashAssinatura is string && request.resource.data.hashAssinatura.matches('^[a-f0-9]{64}
+      allow get, list: if member();
+      allow create: if manager()
+        && request.resource.data.keys().hasAll(['titulo','tema','data','quantidade','status','criadoPor'])
+        && request.resource.data.status == 'Aberta'
+        && request.resource.data.quantidade is int
+        && request.resource.data.quantidade > 0
+        && request.resource.data.quantidade <= 100
+        && request.resource.data.criadoPor == request.auth.uid;
+      allow update: if manager()
+        && resource.data.status == 'Aberta'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','encerradoEm'])
+        && request.resource.data.status == 'Encerrada'
+        && request.resource.data.encerradoEm == request.time;
+      allow delete: if false;
+    }
+    match /assinaturaConvites/{token} {
+      allow get: if token.matches('^[a-f0-9]{48}$');
+      allow list: if manager();
+      allow create: if manager()
+        && token.matches('^[a-f0-9]{48}$')
+        && request.resource.data.keys().hasAll(['sessaoId','nome','funcao','ordem','assinadoEm','assinaturaData','aceite'])
+        && request.resource.data.nome is string
+        && request.resource.data.nome.size() >= 3
+        && request.resource.data.nome.size() < 150
+        && request.resource.data.assinadoEm == null
+        && request.resource.data.assinaturaData == null
+        && request.resource.data.aceite == false
+        && request.resource.data.sessaoId is string
+        && request.resource.data.sessaoId.size() > 10;
+      allow update: if token.matches('^[a-f0-9]{48}$')
+        && resource.data.assinadoEm == null
+        && get(/databases/$(database)/documents/assinaturaSessoes/$(resource.data.sessaoId)).data.status == 'Aberta'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['assinadoEm','assinaturaData','assinaturaNome','hashAssinatura','aceite'])
+        && request.resource.data.assinadoEm == request.time
+        && request.resource.data.assinaturaNome == resource.data.nome
+        && request.resource.data.aceite == true
+        && request.resource.data.assinaturaData is string
+        && request.resource.data.assinaturaData.size() > 200
+        && request.resource.data.assinaturaData.size() < 75000
+        && request.resource.data.assinaturaData.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.hashAssinatura is string
+        && request.resource.data.hashAssinatura.matches('^[a-f0-9]{64}$');
+      allow delete: if false;
+    }
+    // O convite não contém dados pessoais. Respostas e assinaturas só são lidas por membros do SST.
+    function fieldToken(id) {
+      return id.matches('^[a-f0-9]{48}$');
+    }
+    function fieldInvitePath(id) {
+      return /databases/$(database)/documents/inspecaoCampoConvites/$(id);
+    }
+    function fieldRowPath(id) {
+      return /databases/$(database)/documents/inspecoes/$(id);
+    }
+    function boundedText(value, lo, hi) {
+      return value is string && value.size() >= lo && value.size() <= hi
+        && (lo == 0 || value.matches('(?s).*[^\\s].*'));
+    }
+    function validFieldStates(d, states) {
+      return states.hasOnly(['C','NC','NA'])
+        && (!('NC' in states) || boundedText(d.descricao,1,1400));
+    }
+    function validGeneralChecklist(d) {
+      let keys = ['epi','epc','ferramentas','veiculo','altura','eletrica','local','orientacao'];
+      let states = [d.checks.epi,d.checks.epc,d.checks.ferramentas,d.checks.veiculo,d.checks.altura,d.checks.eletrica,d.checks.local,d.checks.orientacao];
+      return !d.keys().hasAny(['equipamento','evidencias'])
+        && d.checks.keys().hasOnly(keys) && validFieldStates(d,states)
+        && d.status == ('NC' in states ? 'Não conforme' : ('C' in states ? 'Conforme' : 'Pendente'));
+    }
+    function validLadderEquipment(e, hasNC, hasC, critical) {
+      let decision = e.classificacao;
+      return e.keys().hasOnly(['comprimento','fabricante','modelo','serie','tombamento','numeroChecklist','ultimoChecklist','encaminhada','refibrada','quantidadeRefibragens','dataManutencao','empresaManutencao','classificacao','necessitaManutencao','responsavelEquipe','responsavelManutencao'])
+        && e.comprimento in ['6 m','9 m']
+        && (boundedText(e.get('serie',''),1,100) || boundedText(e.get('tombamento',''),1,100))
+        && boundedText(e.get('fabricante',''),0,100)
+        && boundedText(e.get('modelo',''),0,100)
+        && boundedText(e.get('serie',''),0,100)
+        && boundedText(e.get('tombamento',''),0,100)
+        && boundedText(e.get('numeroChecklist',''),0,80)
+        && boundedText(e.get('ultimoChecklist',''),0,80)
+        && e.get('encaminhada','') in ['','Sim','Não','Não informado']
+        && e.get('refibrada','') in ['','Sim','Não','Não informado']
+        && e.get('quantidadeRefibragens','').matches('^\\d{0,4}$')
+        && boundedText(e.get('dataManutencao',''),0,10)
+        && boundedText(e.get('empresaManutencao',''),0,120)
+        && boundedText(e.get('responsavelEquipe',''),0,120)
+        && boundedText(e.get('responsavelManutencao',''),0,120)
+        && e.necessitaManutencao in ['Sim','Não']
+        && decision in ['Aprovada – liberada','Reprovada – retirada de uso','Encaminhar para avaliação técnica']
+        && (!critical || decision == 'Reprovada – retirada de uso')
+        && (decision != 'Aprovada – liberada'
+          || (!hasNC && hasC && e.necessitaManutencao == 'Não'));
+    }
+    function validLadderEvidence(e) {
+      return e is string && e.size() <= 9000
+        && e.matches('^\\{(?:"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*"(?:,"e(?:0[1-9]|[12][0-9]|3[0-3])":"(?:[^"\\\\]|\\\\.)*")*)?\\}$');
+    }
+    function validLadderChecklist(d) {
+      let hasNC = d.checks.matches('.*N.*');
+      let hasC = d.checks.matches('.*C.*');
+      let critical = d.checks.matches('^(?:|.{1}|.{2}|.{4}|.{7}|.{8}|.{9}|.{13}|.{14}|.{15}|.{16}|.{22})N.*$');
+      let decision = d.equipamento.classificacao;
+      return d.checks.matches('^[CNX]{33}$')
+        && (!hasNC || boundedText(d.descricao,1,1400))
+        && validLadderEquipment(d.equipamento,hasNC,hasC,critical)
+        && validLadderEvidence(d.evidencias)
+        && d.status == (decision == 'Reprovada – retirada de uso' || hasNC ? 'Não conforme'
+          : (decision == 'Aprovada – liberada' ? 'Conforme' : 'Pendente'));
+    }
+    function validFieldRow(d) {
+      let keys = ['origem','tipo','setor','titulo','data','unidade','responsavel','equipe','os','atividade',
+        'descricao','checks','signature','aceite','status','protocolo','criadoEm'];
+      return d.keys().hasOnly(keys.concat(["linkCampo","equipamento","evidencias"])) && d.keys().hasAll(keys)
+        && d.origem == 'formulario-campo' && d.tipo in ['Campo','Escada'] && d.setor == 'Campo'
+        && boundedText(d.titulo,1,140) && boundedText(d.unidade,1,100) && boundedText(d.responsavel,1,120)
+        && boundedText(d.equipe,0,100) && boundedText(d.os,0,60) && boundedText(d.descricao,0,1400)
+        && d.data is string && d.data.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && d.atividade in ['Instalação','Manutenção','Construção / MDU','Vistoria','Outra']
+        && (d.tipo == 'Escada' ? validLadderChecklist(d) : validGeneralChecklist(d))
+        && d.aceite == true && d.criadoEm == request.time
+        && d.signature is string && d.signature.size() >= 200 && d.signature.size() <= 120000
+        && d.signature.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$');
+    }
+    function consumeFieldInvite(id) {
+      let r = get(fieldInvitePath(id)).data;
+      let next = getAfter(fieldInvitePath(id)).data;
+      return r.protocolo == null && r.enviadoEm == null
+        && r.criadoEm + duration.value(72,'h') > request.time
+        && next.enviadoEm == request.time && next.protocolo == request.resource.data.protocolo;
+    }
+    match /inspecaoCampoConvites/{id} {
+      allow get: if fieldToken(id);
+      allow list: if manager();
+      allow create: if manager() && fieldToken(id)
+        && request.resource.data.keys().hasOnly(['criadoEm','enviadoEm','protocolo'])
+        && request.resource.data.criadoEm == request.time
+        && request.resource.data.enviadoEm == null && request.resource.data.protocolo == null;
+      allow update: if fieldToken(id)
+        && resource.data.enviadoEm == null && resource.data.protocolo == null
+        && resource.data.criadoEm + duration.value(72,'h') > request.time
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enviadoEm','protocolo'])
+        && request.resource.data.enviadoEm == request.time
+        && request.resource.data.protocolo is string
+        && request.resource.data.protocolo.matches('^SST-[A-F0-9]{12}$')
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo';
+    }
+    function sharedConfig() {
+      return /databases/$(database)/documents/inspecaoCampoConfig/ativo;
+    }
+    function sharedLinkPath(token) {
+      return /databases/$(database)/documents/inspecaoCampoLinks/$(token);
+    }
+    function fieldReceiptPath(id) {
+      return /databases/$(database)/documents/inspecaoCampoRecibos/$(id);
+    }
+    function activeFieldLink(token) {
+      return token is string && fieldToken(token) && get(sharedConfig()).data.token == token;
+    }
+    function validFieldProtocol(code) {
+      return code is string && code.matches('^SST-[A-F0-9]{12}$');
+    }
+    function validSharedSubmission(id, d) {
+      let after = getAfter(fieldReceiptPath(id)).data;
+      return activeFieldLink(d.linkCampo) && !exists(fieldReceiptPath(id))
+        && after.enviadoEm == request.time && after.protocolo == d.protocolo;
+    }
+    match /inspecaoCampoConfig/ativo {
+      allow get: if manager();
+      allow create, update: if manager()
+        && request.resource.data.keys().hasOnly(['token','atualizadoEm'])
+        && request.resource.data.token is string && fieldToken(request.resource.data.token)
+        && request.resource.data.atualizadoEm == request.time
+        && !exists(sharedLinkPath(request.resource.data.token))
+        && getAfter(sharedLinkPath(request.resource.data.token)).data.criadoEm == request.time;
+    }
+    match /inspecaoCampoLinks/{token} {
+      allow get: if activeFieldLink(token);
+      allow create: if manager() && fieldToken(token)
+        && request.resource.data.keys().hasOnly(['criadoEm'])
+        && request.resource.data.criadoEm == request.time
+        && getAfter(sharedConfig()).data.token == token
+        && getAfter(sharedConfig()).data.atualizadoEm == request.time;
+    }
+    // O comprovante público não contém dados pessoais, link nem assinatura.
+    // Continua imutável se o gestor excluir o registro, impedindo reenvios.
+    match /inspecaoCampoRecibos/{id} {
+      allow get: if fieldToken(id);
+      allow create: if fieldToken(id)
+        && request.resource.data.keys().hasOnly(['protocolo','enviadoEm'])
+        && validFieldProtocol(request.resource.data.protocolo)
+        && request.resource.data.enviadoEm == request.time
+        && !exists(fieldRowPath(id))
+        && getAfter(fieldRowPath(id)).data.protocolo == request.resource.data.protocolo
+        && getAfter(fieldRowPath(id)).data.criadoEm == request.time
+        && getAfter(fieldRowPath(id)).data.origem == 'formulario-campo'
+        && activeFieldLink(getAfter(fieldRowPath(id)).data.linkCampo);
+    }
+    match /inspecoes/{id} {
+      allow create: if fieldToken(id) && validFieldRow(request.resource.data)
+        && (request.resource.data.keys().hasAny(['linkCampo'])
+          ? validSharedSubmission(id, request.resource.data)
+          : consumeFieldInvite(id));
+    }
+    match /importacoesPlanilhas/{id} {
+      allow get, list, create: if admin();
+      allow update, delete: if false;
+    }
+    match /{collection}/{docId} {
+      allow read: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && member();
+      allow create: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst']
+        && manager() && request.resource.data.keys().hasAll(['titulo', 'criadoEm'])
+        && (collection != 'inspecoes' || request.resource.data.get('origem', '') != 'formulario-campo');
+      allow update: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager()
+        && (collection != 'inspecoes' || (resource.data.get('origem', '') != 'formulario-campo'
+          && request.resource.data.get('origem', '') != 'formulario-campo'));
+      allow delete: if collection in ['incidentes','inspecoes','epis','treinamentos','acoes','colaboradores','evidencias','programasSst','pgrIndicadores','agendaSst'] && manager();
+    }
+  }
+}
+)
+        && request.resource.data.aceite == true && request.resource.data.assinadoEm == request.time;
+      allow update, delete: if false;
+    }
     match /assinaturaSessoes/{sid} {
       allow get, list: if member();
       allow create: if manager()

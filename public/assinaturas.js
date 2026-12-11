@@ -1,4 +1,5 @@
-import {readPdfParticipants,chooseSignatureBoxes} from "./assinaturas-pdf.js?v=20261211-flex";
+import {registerResponsible,approveResponsible,responsibleApprovals,closeResponsibleDialog} from "./assinatura-responsavel.js?v=20261211-profissional";
+import {readPdfParticipants,chooseSignatureBoxes} from "./assinaturas-pdf.js?v=20261211-profissional";
 import {collection,doc,getDocs,writeBatch,updateDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 let env=null,sessions=[],invites=[],selected=null,busy=false,pdfPromise=null;
 const $=s=>document.querySelector(s);
@@ -22,9 +23,9 @@ export async function loadSignatureSessions(){
  const r=await getDocs(collection(env.db,"assinaturaSessoes"));
  sessions=r.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.criadoEm?.toMillis?.()||0)-(a.criadoEm?.toMillis?.()||0));
 }
-export function clearSignatureSessions(){sessions=[];selected=null;invites=[];}
+export function clearSignatureSessions(){sessions=[];selected=null;invites=[];closeResponsibleDialog();}
 export function renderSignaturePage(){
- return '<section class="page-intro"><div><span class="eyebrow">PRESENÇA DIGITAL · SST</span><h1>Assinaturas eletrônicas</h1><p class="subtitle">Listas de treinamento, DDS, instruções e comprovantes de participação.</p></div><div class="page-actions">'+(valid()?'<button class="btn btn-primary" data-sig-action="new">Criar lista / importar PDF ou Excel</button>':"")+'</div></section>'+
+ return '<section class="page-intro"><div><span class="eyebrow">PRESENÇA DIGITAL · SST</span><h1>Assinaturas eletrônicas</h1><p class="subtitle">Listas de treinamento, DDS, instruções e comprovantes de participação.</p></div><div class="page-actions">'+(valid()?'<button class="btn btn-muted" data-sig-action="profile">Minha assinatura</button><button class="btn btn-primary" data-sig-action="new">Criar lista / importar PDF ou Excel</button>':"")+'</div></section>'+
  '<article class="card sign-info"><strong>Fluxo individual e rastreável</strong><p>Cada participante recebe um link particular para assinar. O sistema registra a representação gráfica, aceite e horário. Assinatura eletrônica simples, sem certificado ICP-Brasil.</p></article>'+
  '<div class="sign-sessions">'+(sessions.length?sessions.map(s=>'<article class="card sign-session"><div class="sign-session-top"><span class="eyebrow">'+esc(s.referencia||"SST")+'</span><span class="status status-green">'+esc(s.status||"Aberta")+'</span></div><h3>'+esc(s.titulo)+'</h3><p>'+esc(s.tema)+'</p><small>'+date(s.data)+' · '+esc(s.unidade)+' · '+Number(s.quantidade||0)+' convidados</small><button class="btn btn-primary" data-sig-action="manage" data-id="'+esc(s.id)+'">Gerenciar assinaturas</button></article>').join(""):'<div class="card sign-empty">Nenhuma lista de assinaturas cadastrada.</div>')+'</div>';
 }
@@ -34,7 +35,9 @@ export function setupSignatureManager(options){
  document.addEventListener("click",async e=>{
   const b=e.target.closest("[data-sig-action]");if(!b)return;
   const a=b.dataset.sigAction;
-  if(a==="new")showCreate();
+  if(a==="profile"){try{await registerResponsible(env);}catch(err){env.toast("Não foi possível abrir o cadastro: "+err.message,true);}}
+  else if(a==="responsible"){if(busy||!selected||!valid())return;busy=true;try{const ok=await approveResponsible(env,selected,$("#sig-original")?.files[0]);if(ok){env.toast("Assinatura do responsável registrada.");await manage(selected.id);}}catch(err){$("#sig-manager-status").textContent=err.message;}finally{busy=false;}}
+  else if(a==="new")showCreate();
   else if(a==="close-create")$("#sig-create-dialog").close();
   else if(a==="close-manage")$("#sig-manage-dialog").close();
   else if(a==="manage")await manage(b.dataset.id);
@@ -126,13 +129,14 @@ async function manage(id){
   const snap=await getDocs(collection(env.db,"assinaturaConvites"));
   invites=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.sessaoId===id).sort((a,b)=>a.ordem-b.ordem);
   const done=invites.filter(x=>x.assinadoEm).length;
+  const approvals=await responsibleApprovals(env,s);
   modal.innerHTML='<div class="dialog-head"><div><span class="eyebrow">'+esc(s.referencia)+'</span><h2>'+esc(s.titulo)+'</h2></div><button class="icon-button" type="button" data-sig-action="close-manage">×</button></div>'+
   '<p class="sign-description">'+esc(s.tema)+' · '+date(s.data)+' · '+esc(s.unidade)+'</p>'+
   '<div class="sign-counts"><div><b>'+invites.length+'</b><span>Participantes</span></div><div><b>'+done+'</b><span>Assinados</span></div><div><b>'+(invites.length-done)+'</b><span>Pendentes</span></div></div>'+
   '<div class="sign-table-scroll"><table class="lib-table"><thead><tr><th>#</th><th>Participante</th><th>Status</th><th>Link</th></tr></thead><tbody>'+
   invites.map(x=>'<tr><td>'+x.ordem+'</td><td><strong>'+esc(x.nome)+'</strong><small>'+esc(x.funcao)+'</small></td><td><span class="status status-'+(x.assinadoEm?"green":"yellow")+'">'+(x.assinadoEm?"Assinado":"Pendente")+'</span></td><td><button type="button" class="btn btn-muted" data-sig-action="copy" data-token="'+esc(x.id)+'">Copiar link</button></td></tr>').join("")+
   '</tbody></table></div><div class="sign-report-actions"><button type="button" class="btn btn-muted" data-sig-action="refresh">Atualizar status</button><button type="button" class="btn btn-primary" data-sig-action="pdf">Baixar PDF consolidado</button>'+(s.status==="Aberta"?'<button type="button" class="btn btn-muted" data-sig-action="close-session">Encerrar coleta</button>':"")+'</div>'+
-  '<div class="sign-report-actions"><label>PDF original (opcional)<input id="sig-original" type="file" accept="application/pdf,.pdf"></label><button type="button" class="btn btn-muted" data-sig-action="stamp">Posicionar assinaturas no PDF</button></div>'+
+  '<div class="sign-report-actions"><label>PDF original (opcional)<input id="sig-original" type="file" accept="application/pdf,.pdf"></label><button type="button" class="btn btn-muted" data-sig-action="responsible">Assinar como responsável</button><button type="button" class="btn btn-muted" data-sig-action="stamp">Posicionar assinaturas no PDF</button></div>'+(approvals.length?'<div class="sign-responsible-list"><strong>Responsáveis que assinaram</strong>'+approvals.map(r=>'<p>'+esc(r.nome)+' · '+esc(r.papel)+' · '+esc(when(r.assinadoEm))+'</p>').join("")+'</div>':"")+''+
   '<p id="sig-manager-status" role="status">Os links são individuais e devem ser encaminhados apenas aos destinatários. Assinaturas registradas não podem ser substituídas.</p>';
  }catch(err){console.error("Carregar convites",err);modal.innerHTML='<h2>Falha ao carregar convites</h2><p>Verifique suas permissões.</p><button type="button" class="btn btn-muted" data-sig-action="close-manage">Fechar</button>';}
 }
@@ -165,7 +169,7 @@ async function pdfExport(stamp){
    if(!selected.fonteHash)throw Error("Esta sessão não foi criada com PDF original. Baixe o consolidado.");
    const buffer=await file.arrayBuffer();if(await digest(buffer)!==selected.fonteHash)throw Error("PDF diferente do original: hash não confere.");
    doc=await PDFDocument.load(buffer);
-   const snapshot=selected.id,people=[...invites];
+   const snapshot=selected.id,people=[...invites,...await responsibleApprovals(env,selected)];
    const boxes=await chooseSignatureBoxes(buffer,people);
    if(!boxes){feedback.textContent="Posicionamento cancelado.";return;}
    if(!valid()||selected?.id!==snapshot)throw Error("Sessão alterada. Reabra a lista.");
@@ -199,6 +203,10 @@ async function pdfExport(stamp){
      text(when(r.assinadoEm),350,y-19,7,font,muted);text((r.hashAssinatura||"").slice(0,18),350,y-29,6,font,muted);
     }else text("Pendente",351,y-10,8,font,muted);
     page.drawLine({start:{x:33,y:y-38},end:{x:562,y:y-38},thickness:.5,color:rgb(.82,.88,.91)});y-=48;
+   }
+   for(const r of await responsibleApprovals(env,selected)){
+    if(y<120){page=doc.addPage(A4);y=780;heading();}
+    text(r.papel,35,y,10,bold);text(r.nome,35,y-15,9);text(r.cargo,35,y-28,8);const png=await doc.embedPng(r.assinaturaData);page.drawImage(png,{x:348,y:y-40,width:146,height:54});text(when(r.assinadoEm),348,y-52,7,font,muted);y-=74;
    }
    if(y<95){page=doc.addPage(A4);y=780;}
    text("Gerado em: "+new Date().toLocaleString("pt-BR"),34,y-20,8,font,muted);
