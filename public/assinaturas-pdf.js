@@ -56,17 +56,19 @@ export async function readPdfParticipants(file){
 }
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const intersects=(a,b)=>a.page===b.page&&a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
-export async function chooseSignatureBoxes(bytes,people){
+export async function chooseSignatureBoxes(bytes,people,{standalone=false,signal}={}){
  const pdf=await openSigningPdf(bytes);
  let dialog;
  try{
-  const signed=people.filter(p=>p.assinadoEm&&p.assinaturaData);
+  if(signal?.aborted)return null;
+  const signed=people.filter(p=>p.assinaturaData&&(standalone||p.assinadoEm));
   if(!signed.length)throw Error("Ainda não há assinaturas registradas.");
-  const suggestions=await scan(pdf).catch(()=>[]);
+  const suggestions=standalone?[]:await scan(pdf).catch(()=>[]);
+  if(signal?.aborted)return null;
   const placements=new Map();
   for(const r of signed){const matches=suggestions.filter(s=>norm(s.nome)===norm(r.nome));if(matches.length===1){const {page,box}=matches[0];if(box.x>=0&&box.y>=0&&box.x+box.w<=1&&box.y+box.h<=1)placements.set(r.id,{page,...box});}}
   dialog=document.createElement("dialog");dialog.className="dialog sign-pdf-picker";dialog.setAttribute("aria-label","Posicionar assinaturas");
-  dialog.innerHTML='<div class="dialog-head"><div><span class="eyebrow">PDF ORIGINAL</span><h2>Posicionar assinaturas</h2></div><button type="button" class="icon-button" data-cancel aria-label="Fechar">×</button></div><p>Confira a posição de cada participante. Selecione um nome e arraste uma caixa sobre o espaço de assinatura. As sugestões automáticas precisam ser revisadas.</p><div class="sign-pdf-controls"><label>Participante<select data-person>'+signed.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.ordem+" - "+r.nome)+'</option>').join("")+'</select></label><label>Página<select data-page>'+Array.from({length:pdf.numPages},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join("")+'</select></label><button class="btn btn-muted" type="button" data-clear>Limpar posição</button><div class="sign-zoom-tools"><button class="btn btn-muted" type="button" data-zoom="-1" aria-label="Diminuir zoom">−</button><span data-zoom-value>100%</span><button class="btn btn-muted" type="button" data-zoom="1" aria-label="Aumentar zoom">+</button><button class="btn btn-muted" type="button" data-fit>Ajustar largura</button><button class="btn btn-muted" type="button" data-full aria-pressed="false">Tela cheia</button><button class="btn btn-muted" type="button" data-pan aria-pressed="false">Mover página</button></div></div><p data-count role="status"></p><div class="sign-pdf-scroll"><div class="sign-pdf-paper"><canvas></canvas><div class="sign-pdf-layer"></div></div></div><p data-error role="status"></p><div class="dialog-footer"><button type="button" class="btn btn-muted" data-cancel>Cancelar</button><button type="button" class="btn btn-primary" data-confirm>Confirmar posições e baixar PDF</button></div>';
+  dialog.innerHTML='<div class="dialog-head"><div><span class="eyebrow">PDF ORIGINAL</span><h2>'+(standalone?"Posicionar minha assinatura":"Posicionar assinaturas")+'</h2></div><button type="button" class="icon-button" data-cancel aria-label="Fechar">×</button></div><p>'+(standalone?"Escolha a página e arraste uma caixa no local onde sua assinatura deve aparecer. Revise o documento e confira a posição antes de confirmar.":"Confira a posição de cada participante. Selecione um nome e arraste uma caixa sobre o espaço de assinatura. As sugestões automáticas precisam ser revisadas.")+'</p><div class="sign-pdf-controls"><label>'+(standalone?"Responsável":"Participante")+'<select data-person>'+signed.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.ordem+" - "+r.nome)+'</option>').join("")+'</select></label><label>Página<select data-page>'+Array.from({length:pdf.numPages},(_,i)=>'<option value="'+(i+1)+'">'+(i+1)+'</option>').join("")+'</select></label><button class="btn btn-muted" type="button" data-clear>Limpar posição</button><div class="sign-zoom-tools"><button class="btn btn-muted" type="button" data-zoom="-1" aria-label="Diminuir zoom">−</button><span data-zoom-value>100%</span><button class="btn btn-muted" type="button" data-zoom="1" aria-label="Aumentar zoom">+</button><button class="btn btn-muted" type="button" data-fit>Ajustar largura</button><button class="btn btn-muted" type="button" data-full aria-pressed="false">Tela cheia</button><button class="btn btn-muted" type="button" data-pan aria-pressed="false">Mover página</button></div></div><p data-count role="status"></p><div class="sign-pdf-scroll"><div class="sign-pdf-paper"><canvas></canvas><div class="sign-pdf-layer"></div></div></div><p data-error role="status"></p>'+(standalone?'<label class="sign-approval-check"><input type="checkbox" data-accept> Revisei este PDF e confirmo pessoalmente a aplicação da minha assinatura eletrônica simples na posição escolhida.</label>':"")+'<div class="dialog-footer"><button type="button" class="btn btn-muted" data-cancel>Cancelar</button><button type="button" class="btn btn-primary" data-confirm>'+(standalone?"Assinar PDF":"Confirmar posições e baixar PDF")+'</button></div>';
   document.body.append(dialog);
   const q=s=>dialog.querySelector(s),person=q("[data-person]"),pageSelect=q("[data-page]"),canvas=q("canvas"),layer=q(".sign-pdf-layer");
   let current=1,viewport=null,rendering=false,drag=null,zoom=1,pan=false;
@@ -76,7 +78,7 @@ export async function chooseSignatureBoxes(bytes,people){
    layer.replaceChildren();
    for(const r of signed){const b=placements.get(r.id);if(!b||b.page!==current)continue;const el=document.createElement("div");el.className="sign-pdf-box"+(r.id===person.value?" active":"");el.style.cssText="left:"+b.x*100+"%;top:"+b.y*100+"%;width:"+b.w*100+"%;height:"+b.h*100+"%";el.title=r.nome;const img=document.createElement("img");img.src=r.assinaturaData;img.alt="";el.append(img);const label=document.createElement("span");label.textContent=r.ordem+" - "+r.nome;el.append(label);layer.append(el);}
    q("[data-count]").textContent=placements.size+" de "+signed.length+" posições definidas. "+(placements.has(person.value)?"Participante selecionado: posição definida.":"Marque a posição do participante selecionado.");
-   q("[data-confirm]").disabled=rendering||placements.size!==signed.length;
+   q("[data-confirm]").disabled=rendering||!viewport||placements.size!==signed.length||(standalone&&!q("[data-accept]").checked);
   };
   const paint=async n=>{
    if(rendering)return;
@@ -84,7 +86,8 @@ export async function chooseSignatureBoxes(bytes,people){
    try{current=n;pageSelect.value=String(n);const p=await pdf.getPage(n),base=p.getViewport({scale:1});layout();viewport=p.getViewport({scale:Math.min(4,Math.max(1.5,paper.clientWidth*Math.min(devicePixelRatio||1,2)/base.width),2500/base.width)});canvas.width=Math.ceil(viewport.width);canvas.height=Math.ceil(viewport.height);await p.render({canvasContext:canvas.getContext("2d"),viewport}).promise;}
    finally{rendering=false;pageSelect.disabled=false;person.disabled=false;draw();}
   };
-  const fail=e=>{q("[data-error]").textContent="Não foi possível exibir a página: "+e.message;};
+  const fail=e=>{viewport=null;q("[data-error]").textContent="Não foi possível exibir a página: "+e.message;draw();};
+  q("[data-accept]")?.addEventListener("change",draw);
   const point=e=>{const r=layer.getBoundingClientRect();return {x:Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),y:Math.max(0,Math.min(1,(e.clientY-r.top)/r.height))};};
   layer.addEventListener("pointerdown",e=>{if(rendering||!viewport||pan||e.button!==0)return;e.preventDefault();layer.setPointerCapture(e.pointerId);drag={start:point(e),id:person.value,pointer:e.pointerId,page:current};});
   const update=e=>{if(!drag||drag.pointer!==e.pointerId)return;const p=point(e),a=drag.start;placements.set(drag.id,{page:drag.page,x:Math.min(p.x,a.x),y:Math.min(p.y,a.y),w:Math.abs(p.x-a.x),h:Math.abs(p.y-a.y)});draw();};
@@ -107,7 +110,7 @@ export async function chooseSignatureBoxes(bytes,people){
    dialog.querySelectorAll("[data-cancel]").forEach(b=>b.addEventListener("click",()=>dialog.close()));
    q("[data-confirm]").addEventListener("click",async()=>{
     try{
-     if(placements.size!==signed.length)return;
+     if(rendering||!viewport||placements.size!==signed.length||(standalone&&!q("[data-accept]").checked)||signal?.aborted)return;
      const boxes=[...placements.values()];if(boxes.some((a,i)=>boxes.slice(i+1).some(b=>intersects(a,b)))){q("[data-error]").textContent="Há posições sobrepostas. Ajuste as caixas antes de gerar.";return;}
      q("[data-confirm]").disabled=true;
      const out=[];
@@ -115,6 +118,9 @@ export async function chooseSignatureBoxes(bytes,people){
      resolve(out);dialog.close();
     }catch(e){q("[data-error]").textContent=e.message;q("[data-confirm]").disabled=false;}
    });
+   const abort=()=>{if(dialog.open)dialog.close();};
+   if(signal?.aborted){resolve(null);return;}
+   signal?.addEventListener("abort",abort,{once:true});dialog.addEventListener("close",()=>signal?.removeEventListener("abort",abort),{once:true});
    dialog.showModal();paint(placements.get(person.value)?.page||1).catch(reject);
   });
   return result;

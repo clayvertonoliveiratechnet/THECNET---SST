@@ -1,5 +1,6 @@
+import {openStandaloneSigning,closeStandaloneSigning} from "./assinatura-avulsa.js?v=20261211-avulso";
 import {registerResponsible,approveResponsible,responsibleApprovals,closeResponsibleDialog} from "./assinatura-responsavel.js?v=20261211-profissional";
-import {readPdfParticipants,chooseSignatureBoxes} from "./assinaturas-pdf.js?v=20261211-profissional";
+import {readPdfParticipants,chooseSignatureBoxes} from "./assinaturas-pdf.js?v=20261211-avulso";
 import {collection,doc,getDocs,writeBatch,updateDoc,serverTimestamp} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-firestore.js";
 let env=null,sessions=[],invites=[],selected=null,busy=false,pdfPromise=null;
 const $=s=>document.querySelector(s);
@@ -23,9 +24,10 @@ export async function loadSignatureSessions(){
  const r=await getDocs(collection(env.db,"assinaturaSessoes"));
  sessions=r.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.criadoEm?.toMillis?.()||0)-(a.criadoEm?.toMillis?.()||0));
 }
-export function clearSignatureSessions(){sessions=[];selected=null;invites=[];closeResponsibleDialog();}
+export function clearSignatureSessions(){sessions=[];selected=null;invites=[];closeResponsibleDialog();closeStandaloneSigning();}
 export function renderSignaturePage(){
  return '<section class="page-intro"><div><span class="eyebrow">PRESENÇA DIGITAL · SST</span><h1>Assinaturas eletrônicas</h1><p class="subtitle">Listas de treinamento, DDS, instruções e comprovantes de participação.</p></div><div class="page-actions">'+(valid()?'<button class="btn btn-muted" data-sig-action="profile">Minha assinatura</button><button class="btn btn-primary" data-sig-action="new">Criar lista / importar PDF ou Excel</button>':"")+'</div></section>'+
+ (valid()?'<article class="card sign-standalone"><div><span class="eyebrow">ASSINATURA DO RESPONSÁVEL</span><h2>Assinar PDF avulso</h2><p>Assine relatórios, laudos, formulários e outros PDFs com sua assinatura profissional, sem criar lista de presença.</p></div><button type="button" class="btn btn-primary" data-sig-action="standalone">Assinar documento PDF</button></article>':"")+
  '<article class="card sign-info"><strong>Fluxo individual e rastreável</strong><p>Cada participante recebe um link particular para assinar. O sistema registra a representação gráfica, aceite e horário. Assinatura eletrônica simples, sem certificado ICP-Brasil.</p></article>'+
  '<div class="sign-sessions">'+(sessions.length?sessions.map(s=>'<article class="card sign-session"><div class="sign-session-top"><span class="eyebrow">'+esc(s.referencia||"SST")+'</span><span class="status status-green">'+esc(s.status||"Aberta")+'</span></div><h3>'+esc(s.titulo)+'</h3><p>'+esc(s.tema)+'</p><small>'+date(s.data)+' · '+esc(s.unidade)+' · '+Number(s.quantidade||0)+' convidados</small><button class="btn btn-primary" data-sig-action="manage" data-id="'+esc(s.id)+'">Gerenciar assinaturas</button></article>').join(""):'<div class="card sign-empty">Nenhuma lista de assinaturas cadastrada.</div>')+'</div>';
 }
@@ -36,6 +38,7 @@ export function setupSignatureManager(options){
   const b=e.target.closest("[data-sig-action]");if(!b)return;
   const a=b.dataset.sigAction;
   if(a==="profile"){try{await registerResponsible(env);}catch(err){env.toast("Não foi possível abrir o cadastro: "+err.message,true);}}
+  else if(a==="standalone"){try{await openStandaloneSigning(env);}catch(err){env.toast("Não foi possível abrir o assinador: "+err.message,true);}}
   else if(a==="responsible"){if(busy||!selected||!valid())return;busy=true;try{const ok=await approveResponsible(env,selected,$("#sig-original")?.files[0]);if(ok){env.toast("Assinatura do responsável registrada.");await manage(selected.id);}}catch(err){$("#sig-manager-status").textContent=err.message;}finally{busy=false;}}
   else if(a==="new")showCreate();
   else if(a==="close-create")$("#sig-create-dialog").close();

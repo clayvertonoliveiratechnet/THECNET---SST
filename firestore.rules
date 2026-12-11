@@ -87,6 +87,25 @@ service cloud.firestore {
         && request.resource.data.aceite == true && request.resource.data.assinadoEm == request.time;
       allow update, delete: if false;
     }
+    // Registro privado, imutável de assinatura avulsa. Não guarda o arquivo nem a imagem.
+    match /assinaturaAvulsas/{uid}/documentos/{id} {
+      function profile() { return get(/databases/$(database)/documents/assinaturaPerfis/$(uid)).data; }
+      allow get, list: if manager() && request.auth.uid == uid;
+      allow create: if manager() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['uid','nome','cargo','registro','arquivoNome','referencia','fonteHash','finalHash','hashAssinatura','pagina','aceite','assinadoEm'])
+        && request.resource.data.uid == uid
+        && request.resource.data.nome == profile().nome
+        && request.resource.data.cargo == profile().cargo
+        && request.resource.data.registro == profile().registro
+        && request.resource.data.arquivoNome is string && request.resource.data.arquivoNome.size() > 0 && request.resource.data.arquivoNome.size() <= 240
+        && request.resource.data.referencia is string && request.resource.data.referencia.size() <= 120
+        && request.resource.data.fonteHash is string && request.resource.data.fonteHash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.finalHash is string && request.resource.data.finalHash.matches('^[a-f0-9]{64}$')
+        && request.resource.data.hashAssinatura is string && request.resource.data.hashAssinatura.matches('^[a-f0-9]{64}$')
+        && request.resource.data.pagina is int && request.resource.data.pagina > 0
+        && request.resource.data.aceite == true && request.resource.data.assinadoEm == request.time;
+      allow update, delete: if false;
+    }
     match /assinaturaSessoes/{sid} {
       allow get, list: if member();
       allow create: if manager()
